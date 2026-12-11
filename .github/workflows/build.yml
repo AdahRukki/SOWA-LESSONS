@@ -1,7 +1,7 @@
 name: Build verification
 on:
   push:
-    branches: [main]
+    branches: [main, feature/centralised-architecture]
   pull_request:
     branches: [main]
 jobs:
@@ -17,4 +17,6 @@ jobs:
         run: |
           if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
       - name: TypeScript and production build
-        run: npm run build
+        run: node tools/check-source.mjs
+      - name: Workspace unit tests
+        run: node --test tools/workspace.test.mjs

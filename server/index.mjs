@@ -1,12 +1,15 @@
 import express from 'express';
 import pg from 'pg';
 import {initAuth,installAuth} from './auth.mjs';
+import {replaceLessonContent} from './workspace.mjs';
 const {Pool}=pg;
 const {DATABASE_URL,STUDIO_ORIGIN}=process.env;
 if(!DATABASE_URL||!STUDIO_ORIGIN)throw Error('Set DATABASE_URL and STUDIO_ORIGIN');
 const pool=new Pool({connectionString:DATABASE_URL,max:4,connectionTimeoutMillis:5000,statement_timeout:10000});
 const app=express();
 app.disable('x-powered-by');
+// The backend binds only to loopback. Enable this only for a trusted local reverse proxy.
+if(process.env.TRUST_LOCAL_PROXY==='1')app.set('trust proxy','loopback');
 app.use(express.json({limit:'20mb'}));
 await initAuth(pool);
 installAuth(app,pool,STUDIO_ORIGIN);
@@ -20,7 +23,7 @@ app.get('/api/documents/:key',async(req,res)=>{
 });
 app.put('/api/documents/:key',async(req,res)=>{
  const key=req.params.key,{value,revision}=req.body??{};
- if(req.studioUser.role!=='admin'&&!(req.studioUser.role==='editor'&&key==='workspace'))return res.sendStatus(403);
+ if(req.studioUser.role!=='admin')return res.sendStatus(403);
  if(!allowed.has(key))return res.sendStatus(404);
  if(!value||typeof value!=='object'||!Number.isSafeInteger(revision)||revision<0)return res.sendStatus(400);
  if(key==='curriculum'&&(!Array.isArray(value.classes)||!Array.isArray(value.subjects)||!Array.isArray(value.schemes)))return res.sendStatus(400);
@@ -28,6 +31,21 @@ app.put('/api/documents/:key',async(req,res)=>{
  const result=revision===0?await pool.query('INSERT INTO studio_documents(key,value) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING revision',[key,JSON.stringify(value)]):await pool.query('UPDATE studio_documents SET value=$2,revision=revision+1,updated_at=now() WHERE key=$1 AND revision=$3 RETURNING revision',[key,JSON.stringify(value),revision]);
  if(!result.rowCount)return res.status(409).json({error:'Another session changed this document. Export your changes before reloading.'});
  res.json(result.rows[0]);
+});
+app.patch('/api/lessons/:projectId/weeks/:weekId',async(req,res)=>{
+ if(!['admin','editor'].includes(req.studioUser.role))return res.sendStatus(403);
+ const {previousContent,content}=req.body??{};
+ if(typeof previousContent!=='string'||typeof content!=='string'||content.length>8000000||previousContent.length>8000000)return res.sendStatus(400);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const {rows}=await client.query("SELECT value,revision FROM studio_documents WHERE key='workspace' FOR UPDATE");
+  const row=rows[0];
+  const result=replaceLessonContent(row?.value,req.params.projectId,req.params.weekId,previousContent,content);
+  if(!result.ok){await client.query('ROLLBACK');return res.status(result.status).json({error:result.error})}
+  if(result.changed)await client.query("UPDATE studio_documents SET value=$1,revision=revision+1,updated_at=now() WHERE key='workspace'",[JSON.stringify(result.value)]);
+  await client.query('COMMIT');res.json({ok:true,revision:row.revision+(result.changed?1:0)});
+ }catch(error){await client.query('ROLLBACK').catch(()=>undefined);throw error}finally{client.release()}
 });
 app.use((err,req,res,next)=>{console.error(err.message);res.status(err.status===413?413:500).json({error:'Request failed'})});
 app.listen(Number(process.env.PORT||3103),'127.0.0.1');

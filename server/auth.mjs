@@ -3,7 +3,8 @@ const digest=v=>createHash('sha256').update(v).digest('hex');
 const hash=(password,salt)=>scryptSync(password,salt,64).toString('hex');
 export async function initAuth(pool){
  await pool.query("CREATE TABLE IF NOT EXISTS studio_users (username text PRIMARY KEY, password_hash text NOT NULL, salt text NOT NULL, active boolean NOT NULL DEFAULT true)");
- await pool.query("ALTER TABLE studio_users ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'admin' CHECK (role IN ('admin','editor','teacher'))");
+ await pool.query("ALTER TABLE studio_users ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'teacher' CHECK (role IN ('admin','editor','teacher'))");
+ await pool.query("ALTER TABLE studio_users ALTER COLUMN role SET DEFAULT 'teacher'");
  await pool.query("CREATE TABLE IF NOT EXISTS studio_sessions (token_hash text PRIMARY KEY, username text NOT NULL REFERENCES studio_users(username), expires_at timestamptz NOT NULL)");
 }
 export async function createAdmin(pool,username,password,role='admin'){
@@ -24,7 +25,7 @@ export function installAuth(app,pool,origin){
   if(++a.count>10)return res.sendStatus(429);
   attempts.set(key,a);
   const {username,password}=req.body??{};
-  if(typeof username!=='string'||typeof password!=='string'||password.length>256)return res.sendStatus(400);
+  if(typeof username!=='string'||typeof password!=='string'||username.length>64||password.length>256)return res.sendStatus(400);
   const {rows}=await pool.query('SELECT * FROM studio_users WHERE username=$1 AND active',[username]);
   const user=rows[0],candidate=hash(password,user?.salt||'dummy-salt');
   if(!user||!timingSafeEqual(Buffer.from(candidate),Buffer.from(user.password_hash)))return res.sendStatus(401);
@@ -49,7 +50,7 @@ export function installAuth(app,pool,origin){
   res.json(rows);
  });
  app.post('/api/users',async(req,res)=>{
-  const {username,password,role='admin'}=req.body??{};
+  const {username,password,role='teacher'}=req.body??{};
   if(!['admin','editor','teacher'].includes(role)||typeof username!=='string'||typeof password!=='string'||! /^[a-zA-Z0-9_-]{3,64}$/.test(username)||password.length<16||password.length>256)return res.sendStatus(400);
   try{await createAdmin(pool,username,password,role);res.status(201).json({username,role})}catch(e){if(e.code==='23505')return res.sendStatus(409);throw e}
  });
