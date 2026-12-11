@@ -570,3 +570,39 @@
 .class-export-unavailable{opacity:.65;cursor:default!important}
 .class-export-check{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:14px}
 @media(max-width:600px){.class-export-body{padding:14px}.class-export-fields,.class-export-subjects{grid-template-columns:1fr}}
+
+/* Keep the editor tools above the document while the document scrolls. */
+@media screen{
+ .writing-stage{min-width:0;max-width:100%}
+ .editor-sticky-tools{position:sticky;top:0;z-index:20;background:white;border-radius:10px;box-shadow:0 3px 10px #18334e12}
+ .editor-sticky-tools .toolbox{margin:0;align-items:center}
+ .editor-sticky-tools .focus-actions{border-right:0;margin-left:auto;padding-right:0}
+ .editor-sticky-tools .focus-toggle{background:#07599e;color:#fff;border-color:#07599e;white-space:nowrap}
+ .editor-sticky-tools .image-layout-controls{margin-top:0}
+ .writing-stage .page-wrap{justify-content:safe center}
+ .writing-stage .lesson-body{scroll-margin-top:150px}
+ .writing-stage.writing-focus{position:fixed;inset:0;z-index:1000;width:100%;height:100%;height:100dvh;max-width:none;overflow:auto;overscroll-behavior:contain;background:#e9edf2;padding:0 clamp(8px,2vw,28px) 24px;scroll-padding-top:150px}
+ .writing-stage.writing-focus:fullscreen{position:fixed;inset:0;width:100%;height:100%;background:#e9edf2}
+ .writing-focus .editor-sticky-tools{border-radius:0 0 10px 10px}
+ .focus-context{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #e4e8ed;color:#203448}
+ .focus-context>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+ .focus-context strong{font-size:15px;overflow-wrap:anywhere}
+ .focus-context small,.focus-context>span{font-size:12px;color:#64748b}
+ .focus-context .focus-save-error,.focus-save-error{color:#9e2f25}
+ .editor-sticky-tools>p.focus-save-error{margin:0;padding:7px 14px;background:#fff0e9;font-size:12px}
+ .writing-focus .meta{max-width:100%;margin:12px auto}
+ .writing-focus .page-wrap{padding:16px;max-width:100%;overflow-x:auto}
+ .writing-focus.writing-fit .paper{width:100%!important;max-width:100%;min-height:calc(100dvh - 200px)!important;flex:1 1 auto;padding:clamp(18px,4vw,64px)}
+ .writing-focus.writing-fit .page-wrap{padding:8px}
+ .writing-focus:not(.writing-fit) .paper{max-width:none}
+ @media(max-width:700px){
+  .editor-sticky-tools .toolbox{flex-wrap:nowrap;overflow-x:auto;padding:8px;gap:6px}
+  .editor-sticky-tools .group{flex-shrink:0}
+  .editor-sticky-tools .focus-actions{position:sticky;right:0;background:white;padding-left:6px;margin-left:auto;box-shadow:-5px 0 7px #fff}
+  .editor-sticky-tools .tool{min-height:38px;white-space:nowrap}
+  .writing-focus:not(.writing-fit) .paper{width:var(--focus-paper-width,210mm)!important;max-width:none;flex:0 0 auto}
+  .focus-context{padding:7px 10px}
+  .focus-context>span{font-size:11px;white-space:nowrap}
+ }
+}
+@media print{.editor-sticky-tools{display:none!important}.writing-stage.writing-focus{position:static;overflow:visible;height:auto}}
