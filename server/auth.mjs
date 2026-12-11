@@ -40,7 +40,24 @@ export function installAuth(app,pool,origin){
   if(!['GET','HEAD'].includes(req.method)&&req.get('origin')!==origin)return res.sendStatus(403);
   req.studioUser=rows[0];next();
  });
- app.get('/api/me',(req,res)=>res.json(req.studioUser));
+ app.get('/api/me',(req,res)=>res.json({...req.studioUser,role:'admin'}));
+ app.get('/api/users',async(req,res)=>{
+  const {rows}=await pool.query('SELECT username,active FROM studio_users ORDER BY username');
+  res.json(rows.map(u=>({...u,role:'admin'})));
+ });
+ app.post('/api/users',async(req,res)=>{
+  const {username,password}=req.body??{};
+  if(typeof username!=='string'||typeof password!=='string'||! /^[a-zA-Z0-9_-]{3,64}$/.test(username)||password.length<16||password.length>256)return res.sendStatus(400);
+  try{await createAdmin(pool,username,password);res.status(201).json({username,role:'admin'})}catch(e){if(e.code==='23505')return res.sendStatus(409);throw e}
+ });
+ app.patch('/api/users/:username',async(req,res)=>{
+  const {active}=req.body??{};
+  if(typeof active!=='boolean'||req.params.username===req.studioUser.username)return res.sendStatus(400);
+  const result=await pool.query('UPDATE studio_users SET active=$2 WHERE username=$1 RETURNING username',[req.params.username,active]);
+  if(!result.rowCount)return res.sendStatus(404);
+  if(!active)await pool.query('DELETE FROM studio_sessions WHERE username=$1',[req.params.username]);
+  res.sendStatus(204);
+ });
  app.post('/api/logout',async(req,res)=>{
   await pool.query('DELETE FROM studio_sessions WHERE token_hash=$1',[digest(token(req))]);
   res.clearCookie('__Host-sowa_session',{secure:true,httpOnly:true,sameSite:'strict',path:'/'});
