@@ -36,6 +36,22 @@ export function looksIncomplete(title:string){
  const value=title.trim();
  return /(?:\b(?:of|to|and|in|for|the|with|on|from|a|an)|[:;,/\-–—])$/i.test(value)||((value.match(/\(/g)?.length??0)>(value.match(/\)/g)?.length??0));
 }
+// The retained PDF text sometimes has irregular column order. These are
+// suggestions only; do not add them to the confirmed bulk-repair set.
+function suggestContinuation(title:string,source:string,week:number){
+ const lines=source.split('\n');
+ const first=lines[0]?.match(/^(\s*\d+\s+)(.*)$/);
+ if(!first||Number(first[1].trim())!==week||first[2].split(/\s{2,}/)[0].trim()!==title.trim())return '';
+ const parts:string[]=[];
+ for(const line of lines.slice(1,5)){
+  const match=line.match(/^(\s+)(\S.*)$/);
+  if(!match||match[1].length>Math.max(14,first[1].length+3))break;
+  const part=match[2].split(/\s{2,}/)[0].trim();
+  if(!part||part.length>90||/^(?:[•*\-–—]|\d+\.|[ivxlcdm]+\.|Teacher\b|Pupils\b|Students\b|Learners\b)/i.test(part))break;
+  parts.push(part);
+ }
+ return parts.length?title.trim()+' '+parts.join(' '):'';
+}
 export function findTopicRepairs(library:AcademicLibrary):RepairCandidate[]{
  const out:RepairCandidate[]=[];
  const subjects=new Map(library.subjects.map(s=>[s.id,s.name]));
@@ -43,8 +59,10 @@ export function findTopicRepairs(library:AcademicLibrary):RepairCandidate[]{
  for(const s of library.schemes)for(const w of s.weeks)for(const t of w.topics){
   const pair=confirmed[t.id];
   const exact=!!pair&&t.title===pair[0];
-  if(!exact&&!looksIncomplete(t.title))continue;
-  out.push({schemeId:s.id,weekId:w.id,topicId:t.id,before:t.title,after:exact?pair[1]:'',className:classes.get(s.classId)??s.classId,subject:subjects.get(s.subjectId)??s.subjectId,term:s.term,session:s.sessionId,week:w.number,source:t.contentOutline.join('\n'),notes:w.notes,confirmed:exact});
+  const source=t.contentOutline.join('\n');
+  const suggestion=exact?'':suggestContinuation(t.title,source,w.number);
+  if(!exact&&!suggestion&&!looksIncomplete(t.title))continue;
+  out.push({schemeId:s.id,weekId:w.id,topicId:t.id,before:t.title,after:exact?pair[1]:suggestion,className:classes.get(s.classId)??s.classId,subject:subjects.get(s.subjectId)??s.subjectId,term:s.term,session:s.sessionId,week:w.number,source,notes:w.notes,confirmed:exact});
  }
  return out;
 }
