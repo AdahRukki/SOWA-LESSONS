@@ -19,3 +19,8 @@ test('linked and explicitly classified legacy projects are included, unassigned 
 test('multiple saved projects for a subject remain separate',()=>{
  assert.deepEqual(groups([project,{...project,id:'p2'}])[1].projects.map(p=>p.id),['p','p2']);
 });
+
+test('removed subjects are excluded from class export until restored',()=>{
+ const archived={...library,subjects:library.subjects.map(s=>s.id==='math'?{...s,active:false}:s)};
+ assert.equal(classExportGroups(archived,[project],'basic-3','Basic 3','2026','First Term').some(g=>g.id==='math'),false);
+});

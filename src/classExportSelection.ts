@@ -4,7 +4,7 @@ export type ClassExportProject={id:string;name:string;className:string;subject:s
 export type SubjectExportGroup={id:string;name:string;projects:ClassExportProject[]};
 const normalize=(value:string)=>value.trim().toLowerCase();
 export function classExportGroups(library:AcademicLibrary,projects:ClassExportProject[],classId:ClassId,className:string,sessionId:string,term:Term):SubjectExportGroup[]{
- const subjects=library.subjects.filter(s=>s.classId===classId).sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name));
+ const subjects=library.subjects.filter(s=>s.classId===classId&&s.active).sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name));
  const groups=subjects.map(s=>({id:s.id,name:s.name,projects:[] as ClassExportProject[]}));
  const schemes=new Map(library.schemes.map(s=>[s.id,s]));
  for(const project of projects){

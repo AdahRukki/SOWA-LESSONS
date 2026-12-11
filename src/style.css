@@ -606,3 +606,25 @@
  }
 }
 @media print{.editor-sticky-tools{display:none!important}.writing-stage.writing-focus{position:static;overflow:visible;height:auto}}
+
+.subject-manager-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:12px 0;font-size:13px;color:var(--studio-muted)}
+.subject-manage-start,.subject-manage-done{border:1px solid var(--studio-primary);background:var(--studio-primary);color:#fff;padding:10px 15px;border-radius:8px;font-weight:650}
+.subject-manage-done{background:#edf4fa;color:var(--studio-primary)}
+.subject-card-manager .subject-add{margin:12px 0 18px}
+.subject-card-manager .subject-add button,.subject-card-actions button,.subject-archive-row button{display:inline-flex;align-items:center;justify-content:center;gap:5px}
+.subject-managed-title{display:flex;align-items:flex-start;gap:8px;min-width:0}
+.subject-managed-title>div{min-width:0;display:flex;flex-direction:column;gap:4px}
+.subject-managed-title input{min-width:0;width:100%;padding:6px;border:1px solid var(--studio-border);border-radius:6px}
+.subject-drag-handle{color:#73889a;cursor:grab;padding:3px;flex-shrink:0}
+.subject-drag-handle:active{cursor:grabbing}
+.subject-dragging{opacity:.55}
+.subject-drop-target{outline:2px dashed var(--studio-primary);outline-offset:2px}
+.subject-card-actions{display:flex;flex-wrap:wrap;gap:5px;width:100%;margin-top:8px}
+.subject-card-manager .subject-card-actions button,.subject-archive-row button{font-size:12px;border:1px solid var(--studio-border);background:#f5f8fb;color:var(--studio-ink);border-radius:6px;padding:7px 9px}
+.subject-card-manager .subject-card-actions .subject-remove{color:#973327}
+.subject-archive,.subject-bundled-library{border-top:1px solid var(--studio-border);margin-top:18px;padding-top:16px}
+.subject-archive h3{font-size:15px;margin:0 0 8px}
+.subject-archive-row{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--studio-border);padding:9px 0}
+.subject-archive small,.subject-manager-notice{color:var(--studio-muted);font-size:12px}
+.subject-bundled-library>summary{cursor:pointer;color:var(--studio-primary);font-weight:600;font-size:13px;margin-bottom:12px}
+@media(max-width:630px){.subject-card-manager .subject-card-actions button{min-height:38px}.subject-drag-handle{display:none}}
