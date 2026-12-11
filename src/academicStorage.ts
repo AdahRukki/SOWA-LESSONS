@@ -6,12 +6,27 @@ const KEY='master';
 const PRIMARY_SEED_KEY='bulk-primary-curriculum-2026-2027-v1';
 const SECONDARY_SEED_KEY='secondary-curriculum-2026-2027-v1';
 const VERSION=1;
+let pendingRead:Promise<AcademicLibrary>|undefined;
+async function fetchSeed(path:string):Promise<Response>{
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),15000);
+ try{
+  const response=await fetch(import.meta.env.BASE_URL+path,{signal:controller.signal});
+  // Consume the body within the timeout as well.
+  const body=await response.text();
+  return new Response(body,{status:response.status,headers:response.headers});
+ }finally{clearTimeout(timer)}
+}
 function openAcademicDB():Promise<IDBDatabase>{
  return new Promise((resolve,reject)=>{
   const request=indexedDB.open(DB_NAME,VERSION);
   request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains(STORE))request.result.createObjectStore(STORE)};
-  request.onsuccess=()=>resolve(request.result);
-  request.onerror=()=>reject(request.error);
+  let settled=false;
+  const fail=(error:unknown)=>{if(settled)return;settled=true;clearTimeout(timer);reject(error)};
+  const timer=setTimeout(()=>fail(Error('Academic storage connection timed out. Close other SOWA Lessons tabs and retry.')),10000);
+  request.onblocked=()=>fail(Error('Academic storage is blocked by another tab. Close other SOWA Lessons tabs and retry.'));
+  request.onsuccess=()=>{const db=request.result;if(settled){db.close();return}settled=true;clearTimeout(timer);db.onversionchange=()=>db.close();resolve(db)};
+  request.onerror=()=>fail(request.error);
  });
 }
 /** Independent storage: never replaces or migrates legacy lesson projects implicitly. */
@@ -22,7 +37,11 @@ function openAcademicDB():Promise<IDBDatabase>{
  * uploads. Existing academic records and lesson-note projects are preserved.
  * Installation is atomic; a failed/offline fetch is retried on a later launch.
  */
-export async function readAcademicLibrary():Promise<AcademicLibrary>{
+export function readAcademicLibrary():Promise<AcademicLibrary>{
+ if(!pendingRead)pendingRead=readAcademicLibraryInternal().finally(()=>{pendingRead=undefined});
+ return pendingRead;
+}
+async function readAcademicLibraryInternal():Promise<AcademicLibrary>{
  const db=await openAcademicDB();
  let current:AcademicLibrary|undefined;
  let primarySeeded=false;
@@ -47,7 +66,7 @@ export async function readAcademicLibrary():Promise<AcademicLibrary>{
  try{
   let merged=library;
   if(!primarySeeded){
-   const response=await fetch(import.meta.env.BASE_URL+'curriculum/preprimary-primary-2026-2027.json');
+   const response=await fetchSeed('curriculum/preprimary-primary-2026-2027.json');
    if(!response.ok)throw Error('Primary curriculum source HTTP '+response.status);
    const incoming=await response.json() as AcademicLibrary;
    if(incoming.version!==1||!Array.isArray(incoming.classes)||!Array.isArray(incoming.subjects)||!Array.isArray(incoming.schemes)||incoming.schemes.length!==282)throw Error('Incomplete primary curriculum source');
@@ -56,7 +75,7 @@ export async function readAcademicLibrary():Promise<AcademicLibrary>{
    merged=mergeCurriculum(merged,incoming).library;
   }
   if(!secondarySeeded){
-   const response=await fetch(import.meta.env.BASE_URL+'curriculum/secondary-2026-2027.json');
+   const response=await fetchSeed('curriculum/secondary-2026-2027.json');
    if(!response.ok)throw Error('Secondary curriculum source HTTP '+response.status);
    const incoming=await response.json() as AcademicLibrary;
    if(incoming.version!==1||!Array.isArray(incoming.classes)||!Array.isArray(incoming.subjects)||!Array.isArray(incoming.schemes)||incoming.schemes.length!==145)throw Error('Incomplete secondary curriculum source');
