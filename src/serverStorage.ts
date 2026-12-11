@@ -2,7 +2,7 @@ type Key='curriculum'|'workspace';
 const revisions=new Map<Key,number>();
 async function request<T>(key:Key,options:RequestInit={}):Promise<T>{
  const controller=new AbortController();
- const timer=setTimeout(()=>controller.abort(),15000);
+ const timer=setTimeout(()=>controller.abort(),key==='workspace'?45000:15000);
  try{
   const response=await fetch('/api/documents/'+key,{...options,credentials:'same-origin',cache:'no-store',signal:controller.signal});
   if(!response.ok)throw new Error(response.status===409?'Another session changed this document. Export your changes before reloading.':'Server storage unavailable (HTTP '+response.status+')');

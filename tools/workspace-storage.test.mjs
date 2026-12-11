@@ -42,3 +42,12 @@ test('first save cannot overwrite a workspace created concurrently',async()=>{
   await assert.rejects(writeOffline({...empty,projects:[{id:'p'}]}),/Another session changed/);
  }finally{globalThis.fetch=original}
 });
+
+test('existing workspace saves only changed week through PATCH',async()=>{
+ const original=globalThis.fetch;const calls=[];
+ const value={projects:[{id:'p',name:'Math',weeks:[{id:'w',title:'One',content:'old'}]},{id:'other',name:'English',weeks:[]}],selected:'p',updatedAt:'2026-12-11'};
+ try{globalThis.fetch=async(url,options)=>{calls.push({url,options});return options.method==='PATCH'?new Response(JSON.stringify({ok:true,revision:8})):reply(value,7)};
+ const loaded=await readOffline();const next={...loaded,projects:[{...loaded.projects[0],weeks:[{...loaded.projects[0].weeks[0],content:'new'}]},loaded.projects[1]]};
+ await writeOffline(next);assert.equal(calls[1].url,'/api/workspace/changes');assert.equal(calls[1].options.method,'PATCH');const body=JSON.parse(calls[1].options.body);assert.equal(body.changes.length,1);assert.equal(body.changes[0].kind,'week');assert.equal(body.changes[0].after.content,'new');
+ }finally{globalThis.fetch=original}
+});
