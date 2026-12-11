@@ -1,4 +1,5 @@
 import {createAcademicLibrary,validateAcademicLibrary,type AcademicLibrary} from './academic';
+import {readServer,writeServer} from './serverStorage';
 import {mergeCurriculum} from './academicBackupUtils';
 const DB_NAME='sowa-lessons-academic';
 const STORE='curriculum';
@@ -38,10 +39,16 @@ function openAcademicDB():Promise<IDBDatabase>{
  * Installation is atomic; a failed/offline fetch is retried on a later launch.
  */
 export function readAcademicLibrary():Promise<AcademicLibrary>{
- if(!pendingRead)pendingRead=readAcademicLibraryInternal().finally(()=>{pendingRead=undefined});
+ if(!pendingRead)pendingRead=readCentralAcademicLibrary().finally(()=>{pendingRead=undefined});
  return pendingRead;
 }
-async function readAcademicLibraryInternal():Promise<AcademicLibrary>{
+async function readCentralAcademicLibrary():Promise<AcademicLibrary>{
+ const remote=await readServer<AcademicLibrary>('curriculum');
+ if(remote){const problems=validateAcademicLibrary(remote);if(problems.length)throw Error(problems[0]);return remote}
+ throw Error('Server curriculum has not been provisioned. Import a reviewed curriculum backup before opening the academic workspace.');
+}
+// Retained for explicit migration; never overwrite central data automatically.
+export async function readLocalAcademicLibrary():Promise<AcademicLibrary>{
  const db=await openAcademicDB();
  let current:AcademicLibrary|undefined;
  let primarySeeded=false;
@@ -106,6 +113,10 @@ async function readAcademicLibraryInternal():Promise<AcademicLibrary>{
  }
 }
 export async function writeAcademicLibrary(value:AcademicLibrary):Promise<void>{
+ const problems=validateAcademicLibrary(value);if(problems.length)throw Error(problems[0]);
+ await writeServer('curriculum',value);
+}
+export async function writeLocalAcademicLibrary(value:AcademicLibrary):Promise<void>{
  const db=await openAcademicDB();
  try{
   await new Promise<void>((resolve,reject)=>{
