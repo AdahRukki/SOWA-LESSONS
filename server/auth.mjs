@@ -61,6 +61,27 @@ export function installAuth(app,pool,origin){
   if(!active)await pool.query('DELETE FROM studio_sessions WHERE username=$1',[req.params.username]);
   res.sendStatus(204);
  });
+ const validPassword=p=>typeof p==='string'&&p.length>=16&&p.length<=256;
+ async function replacePassword(username,password,expected=null){
+  const salt=randomBytes(32).toString('hex');
+  const result=await pool.query('WITH changed AS (UPDATE studio_users SET password_hash=$2,salt=$3 WHERE username=$1 AND ($4::text IS NULL OR password_hash=$4) RETURNING username), revoked AS (DELETE FROM studio_sessions WHERE username IN (SELECT username FROM changed)) SELECT username FROM changed',[username,hash(password,salt),salt,expected]);
+  return result.rowCount;
+ }
+ app.post('/api/password',async(req,res)=>{
+  const {currentPassword,newPassword}=req.body??{};
+  if(typeof currentPassword!=='string'||currentPassword.length>256||!validPassword(newPassword))return res.sendStatus(400);
+  const {rows}=await pool.query('SELECT password_hash,salt FROM studio_users WHERE username=$1 AND active',[req.studioUser.username]);
+  const u=rows[0];
+  if(!u||!timingSafeEqual(Buffer.from(hash(currentPassword,u.salt)),Buffer.from(u.password_hash)))return res.sendStatus(403);
+  if(!await replacePassword(req.studioUser.username,newPassword,u.password_hash))return res.sendStatus(409);
+  res.clearCookie('__Host-sowa_session',{secure:true,httpOnly:true,sameSite:'strict',path:'/'});
+  res.sendStatus(204);
+ });
+ app.post('/api/users/:username/password',async(req,res)=>{
+  if(req.params.username===req.studioUser.username||!validPassword(req.body?.newPassword))return res.sendStatus(400);
+  if(!await replacePassword(req.params.username,req.body.newPassword))return res.sendStatus(404);
+  res.sendStatus(204);
+ });
  app.post('/api/logout',async(req,res)=>{
   await pool.query('DELETE FROM studio_sessions WHERE token_hash=$1',[digest(token(req))]);
   res.clearCookie('__Host-sowa_session',{secure:true,httpOnly:true,sameSite:'strict',path:'/'});
