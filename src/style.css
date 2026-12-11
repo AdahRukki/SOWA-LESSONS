@@ -628,3 +628,54 @@
 .subject-archive small,.subject-manager-notice{color:var(--studio-muted);font-size:12px}
 .subject-bundled-library>summary{cursor:pointer;color:var(--studio-primary);font-weight:600;font-size:13px;margin-bottom:12px}
 @media(max-width:630px){.subject-card-manager .subject-card-actions button{min-height:38px}.subject-drag-handle{display:none}}
+
+
+/* Responsive lesson workspace: independent panels, viewport focus and screen-only zoom. */
+@media screen{
+ .shell.adaptive-editor{display:flex;align-items:flex-start;min-width:0;max-width:100%}
+ .adaptive-editor>main{flex:1 1 0%;min-width:0;width:0}
+ .adaptive-editor>.sidebar{width:240px;min-width:190px;max-width:340px;max-height:100dvh;overflow:auto;resize:horizontal;position:sticky;top:0;flex:0 0 auto}
+ .adaptive-editor.nav-collapsed>.sidebar,.adaptive-editor.outline-collapsed .workspace>.outline{display:none}
+ .adaptive-editor .workspace{display:flex;align-items:flex-start;gap:12px;padding:clamp(8px,1.3vw,20px);min-width:0}
+ .adaptive-editor .workspace>.outline{flex:0 0 auto;width:235px;min-width:190px;max-width:360px;max-height:85dvh;overflow:auto;resize:horizontal;position:sticky;top:8px}
+ .adaptive-editor .workspace>.writing{flex:1 1 0%;width:0;min-width:0}
+ .adaptive-editor .topbar{flex-wrap:wrap;padding:12px 16px;gap:8px}
+ .adaptive-editor .topbar>div:first-child{min-width:0;overflow-wrap:anywhere}
+ .adaptive-editor .topbar .status{max-width:none;justify-content:flex-start}
+ .adaptive-editor .workspace-controls,.adaptive-editor .editor-view-controls{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+ .adaptive-editor .workspace-controls{flex-basis:100%}
+ .adaptive-editor .workspace-controls button,.adaptive-editor .editor-view-controls button,.adaptive-editor .editor-view-controls select{display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid #cbd9e5;background:#fff;color:#25465f;border-radius:6px;padding:6px 9px;min-height:34px;font-size:12px;white-space:nowrap}
+ .adaptive-editor .workspace-controls button[aria-expanded=true],.adaptive-editor .editor-view-controls button[aria-pressed=true]{background:#e8f2fb;border-color:#8db6d7;color:#07599e}
+ .adaptive-editor .editor-view-controls{padding:8px;border-bottom:1px solid #e0e8ee;background:#fff}
+ .adaptive-editor .editor-view-controls .expand-window{margin-left:auto;background:#07599e;color:#fff;border-color:#07599e}
+ .adaptive-editor .editor-view-controls label{display:inline-flex;align-items:center;gap:5px;font-size:12px}
+ .adaptive-editor .writing-stage .page-wrap{padding:clamp(8px,1.5vw,20px);overflow:auto;justify-content:safe center;min-width:0}
+ .adaptive-editor .writing-stage.writing-fit .paper{width:100%!important;max-width:100%;flex:1 1 auto;min-height:var(--editor-paper-height,297mm)!important;padding:clamp(14px,3vw,56px);overflow-wrap:anywhere}
+ .adaptive-editor .writing-stage:not(.writing-fit) .paper{width:var(--focus-paper-width,210mm)!important;max-width:none;flex:0 0 auto;min-height:var(--editor-paper-height,297mm)!important;zoom:var(--editor-zoom,1);padding:22mm 19mm}
+ .adaptive-editor .paper-header{flex-wrap:wrap}
+ .adaptive-editor .lesson-body .tableWrapper{max-width:100%;overflow-x:auto}
+ .adaptive-editor .lesson-body pre{white-space:pre-wrap;overflow-wrap:anywhere}
+ .adaptive-editor .editor-sticky-tools .toolbox{flex-wrap:wrap;overflow:visible}
+ .adaptive-editor .editor-sticky-tools .group{flex-wrap:wrap;flex-shrink:1;min-width:0}
+ .adaptive-editor .editor-sticky-tools .focus-actions{position:static;box-shadow:none}
+ .adaptive-editor .meta label{min-width:0;max-width:100%}
+ .adaptive-editor .meta input{min-width:0;max-width:100%}
+ .adaptive-editor .outline .week span,.adaptive-editor .topic-row .topic-name,.adaptive-editor .section-line button:first-child{white-space:normal;overflow-wrap:anywhere}
+ @media(max-width:1199px){
+  .shell.adaptive-editor{display:block}
+  .adaptive-editor>main{width:100%}
+  .adaptive-editor>.sidebar{width:100%;min-width:0;max-width:none;max-height:40dvh;position:static;resize:none}
+  .adaptive-editor .workspace{display:block}
+  .adaptive-editor .workspace>.outline{width:100%;min-width:0;max-width:none;min-height:0;max-height:35dvh;position:static;resize:none;margin-bottom:10px}
+  .adaptive-editor .workspace>.writing{width:100%}
+  .adaptive-editor .sidebar .project,.adaptive-editor .sidebar .project-search,.adaptive-editor .sidebar .sub-label{display:flex}
+ }
+ @media(max-width:650px){
+  .adaptive-editor .editor-sticky-tools .toolbox{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start}
+  .adaptive-editor .editor-sticky-tools .group{flex-wrap:nowrap;flex:0 0 auto}
+  .adaptive-editor .editor-view-controls{gap:4px;padding:6px}
+  .adaptive-editor .editor-view-controls .expand-window{margin-left:0}
+  .adaptive-editor .editor-view-controls button,.adaptive-editor .editor-view-controls select,.adaptive-editor .workspace-controls button{min-height:38px}
+  .adaptive-editor .writing-stage.writing-fit .paper{min-height:65dvh!important}
+ }
+}
