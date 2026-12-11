@@ -548,3 +548,25 @@
 .studio-skeleton-library-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 @media(max-width:630px){.studio-skeleton-nav>div{padding:13px 10px}.studio-skeleton-account{gap:6px;padding-inline:8px}.studio-skeleton-account .studio-skeleton-block{flex:1;min-width:0}.studio-skeleton-library-fields{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.studio-skeleton-block{animation:none;background:#e2e8ee}}
+
+.class-export-panel{margin:16px 0 20px}
+.class-export-launch{display:inline-flex;align-items:center;justify-content:center;gap:9px;background:var(--studio-primary,#0066ad);color:white;border:0;border-radius:9px;padding:12px 18px;font-weight:700;cursor:pointer}
+.class-export-launch:disabled{opacity:.5;cursor:not-allowed}
+.class-export-body{background:white;border:1px solid var(--studio-border);border-radius:12px;padding:20px;margin-top:12px}
+.class-export-body h2{margin:0 0 8px;font-size:20px}
+.class-export-body p{line-height:1.5}
+.class-export-body fieldset{border:1px solid var(--studio-border);border-radius:9px;padding:12px;margin:16px 0;min-width:0}
+.class-export-body legend{font-size:13px;font-weight:700;padding:0 5px}
+.class-export-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.class-export-fields label{display:flex;flex-direction:column;gap:6px;font-size:13px}
+.class-export-fields select{padding:10px;border:1px solid var(--studio-border);border-radius:7px;background:white}
+.class-export-select{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-bottom:12px;font-size:13px}
+.class-export-select button{padding:8px 10px;border:1px solid var(--studio-border);background:#f5f8fb;border-radius:7px;color:var(--studio-primary)}
+.class-export-subjects{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.class-export-subjects label{display:flex;gap:10px;align-items:flex-start;padding:11px;border:1px solid var(--studio-border);border-radius:8px;cursor:pointer}
+.class-export-subjects input,.class-export-check input{width:17px;height:17px;flex-shrink:0;accent-color:var(--studio-primary)}
+.class-export-subjects label span{display:flex;flex-direction:column;gap:4px;min-width:0}
+.class-export-subjects small,.class-export-hint{color:var(--studio-muted);font-size:12px}
+.class-export-unavailable{opacity:.65;cursor:default!important}
+.class-export-check{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:14px}
+@media(max-width:600px){.class-export-body{padding:14px}.class-export-fields,.class-export-subjects{grid-template-columns:1fr}}
