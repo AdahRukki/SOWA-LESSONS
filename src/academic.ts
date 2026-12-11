@@ -44,7 +44,7 @@ export function createScheme(sessionId:string,classId:ClassId,subjectId:string,t
  if(!classById(classId,library))throw Error('Unknown class');
  if(!TERMS.includes(term))throw Error('Unknown term');
  if(!Number.isInteger(weeks)||weeks<1||weeks>24)throw Error('Weeks must be between 1 and 24');
- return {id:crypto.randomUUID(),sessionId,classId,subjectId,term,status:'draft',version:1,updatedAt:new Date().toISOString(),weeks:Array.from({length:weeks},(_,i)=>({id:crypto.randomUUID(),number:i+1,topics:[],notes:''}))}
+ return {id:crypto.randomUUID(),sessionId,classId,subjectId,term,status:'approved',approvedAt:new Date().toISOString(),version:1,updatedAt:new Date().toISOString(),weeks:Array.from({length:weeks},(_,i)=>({id:crypto.randomUUID(),number:i+1,topics:[],notes:''}))}
 }
 export function addTopic(week:SchemeWeek,title:string):SchemeWeek{
  if(!title.trim())throw Error('Topic title is required');
