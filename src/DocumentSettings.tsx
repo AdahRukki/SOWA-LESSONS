@@ -44,7 +44,7 @@ export function PrintableDocument({settings,project,printWeekIds}:Omit<Props,'on
  const pageSize=settings.paper+' '+settings.orientation;
  const printableWeeks=printWeekIds?project.weeks.filter(w=>printWeekIds.includes(w.id)):project.weeks;
  const printableNumbers=new Set(printableWeeks.map(w=>project.weeks.findIndex(x=>x.id===w.id)+1));
- return <><style>{'@media print{@page{size:'+pageSize+';margin:'+settings.marginMm+'mm}body{background:white!important}}'}</style>
+ return <><style>{'@media print{@page{size:'+pageSize+';margin:'+settings.marginMm+'mm;@bottom-center{content:"Page " counter(page);font-size:9pt}}body{background:white!important}}'}</style>
  <div className="print-only" style={{fontFamily:settings.fontFamily,fontSize:settings.fontSize+'pt',lineHeight:settings.lineSpacing}}>
  <header className="print-cover"><img className="print-logo" src="/assets/sowa-logo.png" alt="Seat of Wisdom Academy logo"/><h1>SEAT OF WISDOM ACADEMY</h1><h2>{project.subject||project.name}</h2><p>{project.className} — {project.term}</p><p>Lesson Notes and Teacher's Guide</p></header>
  {project.schemeSnapshot?.some(r=>printableNumbers.has(r.week))?<section className="print-scheme"><div className="print-section-title"><img src="/assets/sowa-logo.png" alt=""/><h2>Scheme of Work — {project.term}</h2></div><table><thead><tr><th>Week</th><th>Topic</th><th>Content</th></tr></thead><tbody>{project.schemeSnapshot.filter(r=>printableNumbers.has(r.week)).map((r,i)=><tr key={i}><td>{r.week}</td><td>{r.topic}</td><td>{r.content}</td></tr>)}</tbody></table></section>:null}

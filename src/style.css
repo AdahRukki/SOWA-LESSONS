@@ -700,3 +700,22 @@
 .scheme-week-head span{white-space:normal;overflow-wrap:anywhere;min-width:0;text-align:left}
 .adaptive-editor .sidebar .new+.new{margin-top:7px}
 @media screen and (max-width:650px){.topic-repair-panel{padding:12px}.scheme-topic-top{flex-wrap:wrap}.scheme-topic-top label{width:100%}}
+
+/* Rich formatting tools and consistent saved-content styles. */
+.rich-editor-toolbar{background:#fff;color:#253b4c;border-bottom:1px solid #dce5ec;max-height:40dvh;overflow:auto;scrollbar-width:thin}
+.rich-toolbar-row,.rich-toolbar-panel{display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:6px 8px;border-bottom:1px solid #e7edf2}
+.rich-editor-toolbar .tool{display:inline-flex;align-items:center;gap:4px;border:1px solid #cdd9e2;border-radius:5px;padding:5px 8px;min-height:31px;background:#fff;color:#243d50;font-size:12px;white-space:nowrap;cursor:pointer}
+.rich-editor-toolbar .tool.on{background:#e4eff9;border-color:#7ea8ce;color:#07599e}
+.rich-editor-toolbar .tool:disabled{opacity:.4;cursor:not-allowed}
+.rich-editor-toolbar label{display:inline-flex;align-items:center;gap:4px;font-size:11px;white-space:nowrap}
+.rich-editor-toolbar select,.rich-editor-toolbar input:not([type=color]){max-width:150px;min-height:30px;border:1px solid #cdd9e2;border-radius:5px;background:#fff;color:#243d50;font-size:12px;padding:3px 5px}
+.rich-editor-toolbar input[type=number]{width:55px}
+.rich-editor-toolbar input[type=color]{width:27px;height:25px;padding:1px;border:1px solid #cdd9e2;background:white}
+.rich-toolbar-panel{background:#f3f7fa}
+.rich-toolbar-footer{font-size:11px;color:#52677a}
+.rich-toolbar-footer [role=status]{white-space:normal;overflow-wrap:anywhere;flex:1 1 180px}
+.lesson-body .manual-page-break,.export-week-preview .manual-page-break{display:block;border-top:2px dashed #9cabb7;margin:24px 0;text-align:center;min-height:20px;color:#64748b;font-size:11px;user-select:none}
+.lesson-body .manual-page-break::after,.export-week-preview .manual-page-break::after{content:'PAGE BREAK';background:white;padding:0 10px}
+.lesson-body sub,.print-lesson-body sub{vertical-align:sub;font-size:75%}
+.lesson-body sup,.print-lesson-body sup{vertical-align:super;font-size:75%}
+@media print{.manual-page-break{display:block;break-after:page;page-break-after:always;height:0;border:0;margin:0}.manual-page-break::after{content:none}.print-lesson-body *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
