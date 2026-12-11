@@ -1,3 +1,4 @@
+import {AuthGate} from './AuthGate';
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {useEditor,EditorContent} from '@tiptap/react';
@@ -157,4 +158,4 @@ function Landing(){
  <section id="features" className="sl-wrap sl-features"><h2>Tools for educational content</h2><div className="sl-grid">{[{title:'Academic library',body:'Organise classes, subjects, terms and schemes of work.',Icon:BookOpen},{title:'Lesson note studio',body:'Write structured weekly notes and integrated teacher guides.',Icon:Plus},{title:'Templates & illustrations',body:'Use reusable layouts and manage educational images.',Icon:ImagePlus},{title:'Publishing & export',body:'Prepare documents for printing and editable Word export.',Icon:Download}].map(({title,body,Icon})=><article className="sl-feature" key={title}><Icon size={28}/><h3>{title}</h3><p>{body}</p></article>)}</div></section>
  <footer className="sl-footer"><div className="sl-wrap"><strong>Seat of Wisdom Academy, Asaba</strong><span>WISDOM &amp; FEAR OF GOD</span></div></footer></div>
 }
-createRoot(document.getElementById('root')!).render(<React.StrictMode>{window.location.pathname==='/'?<Landing/>:<App/>}</React.StrictMode>);
+createRoot(document.getElementById('root')!).render(<React.StrictMode>{window.location.pathname==='/'?<Landing/>:<AuthGate><App/></AuthGate>}</React.StrictMode>);
