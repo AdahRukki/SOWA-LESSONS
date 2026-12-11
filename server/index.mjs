@@ -1,21 +1,15 @@
 import express from 'express';
 import pg from 'pg';
-import { timingSafeEqual } from 'node:crypto';
+import {initAuth,installAuth} from './auth.mjs';
 const {Pool}=pg;
-const {DATABASE_URL,STUDIO_USER,STUDIO_PASSWORD}=process.env;
-if(!DATABASE_URL||!STUDIO_USER||!STUDIO_PASSWORD||STUDIO_PASSWORD.length<16)throw new Error('Set DATABASE_URL, STUDIO_USER and STUDIO_PASSWORD (16+ characters)');
+const {DATABASE_URL,STUDIO_ORIGIN}=process.env;
+if(!DATABASE_URL||!STUDIO_ORIGIN)throw Error('Set DATABASE_URL and STUDIO_ORIGIN');
 const pool=new Pool({connectionString:DATABASE_URL,max:4,connectionTimeoutMillis:5000,statement_timeout:10000});
 const app=express();
 app.disable('x-powered-by');
-app.use('/api', (req,res,next)=>{
- res.set('Cache-Control','no-store');
- const expected=Buffer.from('Basic '+Buffer.from(STUDIO_USER+':'+STUDIO_PASSWORD).toString('base64'));
- const actual=Buffer.from(req.get('authorization')||'');
- if(actual.length!==expected.length||!timingSafeEqual(actual,expected)){res.set('WWW-Authenticate','Basic realm="SOWA Lessons", charset="UTF-8"');return res.sendStatus(401)}
- if(!['GET','HEAD'].includes(req.method)&&req.get('origin')!==process.env.STUDIO_ORIGIN)return res.sendStatus(403);
- next();
-});
 app.use(express.json({limit:'20mb'}));
+await initAuth(pool);
+installAuth(app,pool,STUDIO_ORIGIN);
 await pool.query('CREATE TABLE IF NOT EXISTS studio_documents (key text PRIMARY KEY, value jsonb NOT NULL, revision integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now())');
 app.get('/api/health',async(req,res)=>{await pool.query('SELECT 1');res.json({ok:true})});
 const allowed=new Set(['curriculum','workspace']);
