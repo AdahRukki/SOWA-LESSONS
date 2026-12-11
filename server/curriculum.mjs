@@ -51,7 +51,7 @@ export async function ensureBundledCurriculum(pool){
   if(marker.rowCount){await client.query('COMMIT');return {installed:false,added:0,corrected:0}}
   const seed=JSON.parse(await readFile(new URL('../dist/curriculum/initial-library.json',import.meta.url),'utf8'));
   const {repairs}=JSON.parse(await readFile(new URL('../src/curriculumTitleCorrections.json',import.meta.url),'utf8'));
-  if(seed.version!==1||!Array.isArray(seed.classes)||!Array.isArray(seed.sessions)||!Array.isArray(seed.subjects)||!Array.isArray(seed.schemes)||seed.schemes.length!==470||Object.keys(repairs).length!==1892)throw Error('Invalid bundled curriculum; rebuild the application');
+  if(seed.version!==1||!Array.isArray(seed.classes)||!Array.isArray(seed.sessions)||!Array.isArray(seed.subjects)||!Array.isArray(seed.schemes)||seed.schemes.length!==470||Object.keys(repairs).length!==1940)throw Error('Invalid bundled curriculum; rebuild the application');
   const existing=await client.query("SELECT value,revision FROM studio_documents WHERE key='curriculum' FOR UPDATE");
   const current=existing.rows[0]?.value??null;
   const result=mergeBundledCurriculum(current,seed,repairs);
