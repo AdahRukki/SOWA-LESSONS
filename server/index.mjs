@@ -20,6 +20,7 @@ app.get('/api/documents/:key',async(req,res)=>{
 });
 app.put('/api/documents/:key',async(req,res)=>{
  const key=req.params.key,{value,revision}=req.body??{};
+ if(req.studioUser.role!=='admin'&&!(req.studioUser.role==='editor'&&key==='workspace'))return res.sendStatus(403);
  if(!allowed.has(key))return res.sendStatus(404);
  if(!value||typeof value!=='object'||!Number.isSafeInteger(revision)||revision<0)return res.sendStatus(400);
  if(key==='curriculum'&&(!Array.isArray(value.classes)||!Array.isArray(value.subjects)||!Array.isArray(value.schemes)))return res.sendStatus(400);
