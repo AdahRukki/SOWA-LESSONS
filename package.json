@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node tools/prepare-curriculum.mjs dist/curriculum/initial-library.json",
     "preview": "vite preview",
     "start": "node server/index.mjs"
   },

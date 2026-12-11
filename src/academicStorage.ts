@@ -8,6 +8,7 @@ const PRIMARY_SEED_KEY='bulk-primary-curriculum-2026-2027-v1';
 const SECONDARY_SEED_KEY='secondary-curriculum-2026-2027-v1';
 const VERSION=1;
 let pendingRead:Promise<AcademicLibrary>|undefined;
+export class CurriculumNotProvisionedError extends Error {}
 async function fetchSeed(path:string):Promise<Response>{
  const controller=new AbortController();
  const timer=setTimeout(()=>controller.abort(),15000);
@@ -45,7 +46,13 @@ export function readAcademicLibrary():Promise<AcademicLibrary>{
 async function readCentralAcademicLibrary():Promise<AcademicLibrary>{
  const remote=await readServer<AcademicLibrary>('curriculum');
  if(remote){const problems=validateAcademicLibrary(remote);if(problems.length)throw Error(problems[0]);return remote}
- throw Error('Server curriculum has not been provisioned. Import a reviewed curriculum backup before opening the academic workspace.');
+ throw new CurriculumNotProvisionedError('Initial curriculum setup required.');
+}
+/** Explicit administrator action; the server installs only if the record is absent. */
+export async function installBundledCurriculum():Promise<AcademicLibrary>{
+ const response=await fetch('/api/curriculum/install',{method:'POST',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(30000)});
+ if(!response.ok)throw Error('Curriculum installation failed (HTTP '+response.status+'). Retry loading or contact the administrator.');
+ return readCentralAcademicLibrary();
 }
 // Retained for explicit migration; never overwrite central data automatically.
 export async function readLocalAcademicLibrary():Promise<AcademicLibrary>{

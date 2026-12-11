@@ -19,4 +19,4 @@ jobs:
       - name: TypeScript and production build
         run: node tools/check-source.mjs
       - name: Workspace unit tests
-        run: node --test tools/workspace.test.mjs tools/workspace-storage.test.mjs
+        run: node --test tools/workspace.test.mjs tools/workspace-storage.test.mjs tools/curriculum-install.test.mjs

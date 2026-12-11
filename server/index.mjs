@@ -2,6 +2,7 @@ import express from 'express';
 import pg from 'pg';
 import {initAuth,installAuth} from './auth.mjs';
 import {replaceLessonContent} from './workspace.mjs';
+import {installInitialCurriculum} from './curriculum.mjs';
 const {Pool}=pg;
 const {DATABASE_URL,STUDIO_ORIGIN}=process.env;
 if(!DATABASE_URL||!STUDIO_ORIGIN)throw Error('Set DATABASE_URL and STUDIO_ORIGIN');
@@ -15,6 +16,11 @@ await initAuth(pool);
 installAuth(app,pool,STUDIO_ORIGIN);
 await pool.query('CREATE TABLE IF NOT EXISTS studio_documents (key text PRIMARY KEY, value jsonb NOT NULL, revision integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now())');
 app.get('/api/health',async(req,res)=>{await pool.query('SELECT 1');res.json({ok:true})});
+app.post('/api/curriculum/install',async(req,res)=>{
+ if(req.studioUser.role!=='admin')return res.sendStatus(403);
+ const installed=await installInitialCurriculum(pool);
+ res.status(installed?201:200).json({installed});
+});
 const allowed=new Set(['curriculum','workspace']);
 app.get('/api/documents/:key',async(req,res)=>{
  if(!allowed.has(req.params.key))return res.sendStatus(404);
