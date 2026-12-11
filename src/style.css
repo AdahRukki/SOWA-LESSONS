@@ -679,3 +679,24 @@
   .adaptive-editor .writing-stage.writing-fit .paper{min-height:65dvh!important}
  }
 }
+
+
+/* Keep long scheme titles readable and expose the safe repair workflow. */
+.topic-repair-panel{background:#fff;border:1px solid #dce4eb;border-radius:12px;padding:18px;margin:16px 0;color:#203448;min-width:0}
+.topic-repair-panel h2{font-size:18px;margin:0 0 8px}
+.topic-repair-panel p{font-size:13px;line-height:1.5}
+.topic-repair-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.topic-repair-panel button{border:1px solid #c4d5e3;color:#07599e;background:#f2f7fb;border-radius:7px;padding:9px 12px;font-weight:600;font-size:13px}
+.topic-repair-panel button:disabled{opacity:.45;cursor:not-allowed}
+.topic-repair-panel label{display:flex;flex-direction:column;gap:5px;font-size:13px;margin:8px 0}
+.topic-repair-panel input[type=search],.topic-repair-panel textarea,.scheme-topic-top textarea{width:100%;min-width:0;padding:8px 10px;border:1px solid #c4d5e3;border-radius:7px;background:white;font:inherit;color:inherit}
+.topic-repair-panel .topic-repair-check{flex-direction:row;align-items:center}
+.topic-repair-row{border-top:1px solid #e0e8ee;padding:12px 0;overflow-wrap:anywhere}
+.topic-repair-row small{display:block;color:#64748b;font-size:11px;margin-top:4px}
+.topic-repair-row pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;background:#f4f6f9;padding:10px;font-size:11px}
+.topic-repair-row details{margin:8px 0;font-size:12px}
+.scheme-topic-top label{min-width:0}
+.scheme-topic-top textarea{resize:vertical;line-height:1.4}
+.scheme-week-head span{white-space:normal;overflow-wrap:anywhere;min-width:0;text-align:left}
+.adaptive-editor .sidebar .new+.new{margin-top:7px}
+@media screen and (max-width:650px){.topic-repair-panel{padding:12px}.scheme-topic-top{flex-wrap:wrap}.scheme-topic-top label{width:100%}}
