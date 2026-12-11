@@ -1,0 +1,48 @@
+import {randomBytes,scryptSync,timingSafeEqual,createHash} from 'node:crypto';
+const digest=v=>createHash('sha256').update(v).digest('hex');
+const hash=(password,salt)=>scryptSync(password,salt,64).toString('hex');
+export async function initAuth(pool){
+ await pool.query("CREATE TABLE IF NOT EXISTS studio_users (username text PRIMARY KEY, password_hash text NOT NULL, salt text NOT NULL, active boolean NOT NULL DEFAULT true)");
+ await pool.query("CREATE TABLE IF NOT EXISTS studio_sessions (token_hash text PRIMARY KEY, username text NOT NULL REFERENCES studio_users(username), expires_at timestamptz NOT NULL)");
+}
+export async function createAdmin(pool,username,password){
+ if(!/^[a-zA-Z0-9_-]{3,64}$/.test(username)||password.length<16||password.length>256)throw Error('Invalid username or password length');
+ const salt=randomBytes(32).toString('hex');
+ await pool.query('INSERT INTO studio_users(username,password_hash,salt) VALUES($1,$2,$3)',[username,hash(password,salt),salt]);
+}
+export function installAuth(app,pool,origin){
+ const token=req=>req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-sowa_session='))?.slice(20);
+ const attempts=new Map();
+ app.post('/api/login',async(req,res)=>{
+  if(req.get('origin')!==origin)return res.sendStatus(403);
+  const now=Date.now(),key=req.ip;
+  for(const [k,v] of attempts)if(v.until<now)attempts.delete(k);
+  const a=attempts.get(key)||{count:0,until:now+60000};
+  if(++a.count>10)return res.sendStatus(429);
+  attempts.set(key,a);
+  const {username,password}=req.body??{};
+  if(typeof username!=='string'||typeof password!=='string'||password.length>256)return res.sendStatus(400);
+  const {rows}=await pool.query('SELECT * FROM studio_users WHERE username=$1 AND active',[username]);
+  const user=rows[0],candidate=hash(password,user?.salt||'dummy-salt');
+  if(!user||!timingSafeEqual(Buffer.from(candidate),Buffer.from(user.password_hash)))return res.sendStatus(401);
+  const secret=randomBytes(32).toString('hex');
+  await pool.query("INSERT INTO studio_sessions VALUES($1,$2,now()+interval '7 days')",[digest(secret),username]);
+  res.cookie('__Host-sowa_session',secret,{secure:true,httpOnly:true,sameSite:'strict',path:'/',maxAge:604800000});
+  res.json({username});
+ });
+ app.use('/api',async(req,res,next)=>{
+  res.set('Cache-Control','no-store');
+  const secret=token(req);
+  if(!secret)return res.sendStatus(401);
+  const {rows}=await pool.query('SELECT u.username FROM studio_sessions s JOIN studio_users u USING(username) WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active',[digest(secret)]);
+  if(!rows.length)return res.sendStatus(401);
+  if(!['GET','HEAD'].includes(req.method)&&req.get('origin')!==origin)return res.sendStatus(403);
+  req.studioUser=rows[0];next();
+ });
+ app.get('/api/me',(req,res)=>res.json(req.studioUser));
+ app.post('/api/logout',async(req,res)=>{
+  await pool.query('DELETE FROM studio_sessions WHERE token_hash=$1',[digest(token(req))]);
+  res.clearCookie('__Host-sowa_session',{secure:true,httpOnly:true,sameSite:'strict',path:'/'});
+  res.sendStatus(204);
+ });
+}
