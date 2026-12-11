@@ -11,8 +11,9 @@ export async function createAdmin(pool,username,password){
  await pool.query('INSERT INTO studio_users(username,password_hash,salt) VALUES($1,$2,$3)',[username,hash(password,salt),salt]);
 }
 export function installAuth(app,pool,origin){
- const token=req=>req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-sowa_session='))?.slice(20);
+ const token=req=>req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-sowa_session='))?.slice('__Host-sowa_session='.length);
  const attempts=new Map();
+ app.use('/api',(req,res,next)=>{res.set('Cache-Control','no-store');next()});
  app.post('/api/login',async(req,res)=>{
   if(req.get('origin')!==origin)return res.sendStatus(403);
   const now=Date.now(),key=req.ip;
