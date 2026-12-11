@@ -41,7 +41,45 @@ export function mergeBundledCurriculum(current,seed,repairs,now=new Date().toISO
  }
  return {value:approveLibrary({...current,classes,sessions,subjects,schemes},now),added,corrected};
 }
-// One transaction, including a recoverable pre-migration snapshot. Never touch workspace lesson content.
+// Correct only headings still identical to the original imported title.
+// No lesson body, teacher explanation, image or custom heading is rewritten.
+const escapeHtml=value=>value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+export function repairLinkedLessonTitles(workspace,before,after){
+ if(!workspace||!Array.isArray(workspace.projects)||!before)return {value:workspace,changed:0};
+ const oldSchemes=new Map(before.schemes.map(s=>[s.id,s]));
+ const newSchemes=new Map(after.schemes.map(s=>[s.id,s]));
+ let changed=0;
+ const projects=workspace.projects.map(project=>{
+  const oldScheme=oldSchemes.get(project.sourceSchemeId),newScheme=newSchemes.get(project.sourceSchemeId);
+  if(!oldScheme||!newScheme)return project;
+  const updates=new Map();
+  const weeks=project.weeks.map((week,index)=>{
+   const a=oldScheme.weeks.find(w=>w.id===week.sourceWeekId),b=newScheme.weeks.find(w=>w.id===week.sourceWeekId);
+   if(!a||!b||a.topics.length!==1||b.topics.length!==1||a.topics[0].id!==b.topics[0].id)return week;
+   const from=a.topics[0].title,to=b.topics[0].title;
+   if(from===to)return week;
+   updates.set(index+1,{from,to});
+   let content=week.content;
+   if(typeof content==='string'){
+    const oldHeading='<h2>'+escapeHtml(from)+'</h2>';
+    const replacement='<h2>'+escapeHtml(to)+'</h2>';
+    if(content.split(oldHeading).length===2)content=content.replace(oldHeading,replacement);
+   }
+   const title=week.title===from?to:week.title;
+   if(content===week.content&&title===week.title)return week;
+   changed++;return {...week,title,content};
+  });
+  let snapshot=project.schemeSnapshot;
+  if(Array.isArray(snapshot))snapshot=snapshot.map(row=>{
+   const pair=updates.get(row.week);
+   if(pair&&row.topic===pair.from){changed++;return {...row,topic:pair.to}}return row;
+  });
+  return updates.size?{...project,weeks,schemeSnapshot:snapshot}:project;
+ });
+ return {value:changed?{...workspace,projects}:workspace,changed};
+}
+
+// One transaction, including recoverable pre-migration snapshots.
 export async function ensureBundledCurriculum(pool){
  const client=await pool.connect();
  try{
@@ -61,9 +99,20 @@ export async function ensureBundledCurriculum(pool){
   }else{
    await client.query("INSERT INTO studio_documents(key,value) VALUES('curriculum',$1)",[JSON.stringify(result.value)]);
   }
-  await client.query('INSERT INTO studio_documents(key,value) VALUES($1,$2)',[SEED_VERSION,JSON.stringify({added:result.added,corrected:result.corrected,completedAt:new Date().toISOString()})]);
+  let linkedTitleChanges=0;
+  if(current&&result.corrected){
+   const workspace=await client.query("SELECT value FROM studio_documents WHERE key='workspace' FOR UPDATE");
+   const original=workspace.rows[0]?.value;
+   const fixed=repairLinkedLessonTitles(original,current,result.value);
+   if(fixed.changed){
+    await client.query("INSERT INTO studio_documents(key,value) VALUES('workspace-before-curriculum-bootstrap-v2',$1) ON CONFLICT DO NOTHING",[JSON.stringify(original)]);
+    await client.query("UPDATE studio_documents SET value=$1,revision=revision+1,updated_at=now() WHERE key='workspace'",[JSON.stringify(fixed.value)]);
+    linkedTitleChanges=fixed.changed;
+   }
+  }
+  await client.query('INSERT INTO studio_documents(key,value) VALUES($1,$2)',[SEED_VERSION,JSON.stringify({added:result.added,corrected:result.corrected,linkedTitleChanges,completedAt:new Date().toISOString()})]);
   await client.query('COMMIT');
-  return {installed:!current,added:result.added,corrected:result.corrected};
+  return {installed:!current,added:result.added,corrected:result.corrected,linkedTitleChanges};
  }catch(e){await client.query('ROLLBACK').catch(()=>undefined);throw e}finally{client.release()}
 }
 export async function installInitialCurriculum(pool){return (await ensureBundledCurriculum(pool)).installed}
