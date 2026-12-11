@@ -5,7 +5,6 @@ import SchemeEditor from './SchemeEditor';
 import AcademicLessons from './AcademicLessons';
 import ClassManager from './ClassManager';
 import CurriculumInstaller from './CurriculumInstaller';
-import CurriculumAudit from './CurriculumAudit';
 import TopicRepair from './TopicRepairPanel';
 import SessionManager from './SessionManager';
 import CurriculumBackup from './CurriculumBackup';
@@ -17,12 +16,12 @@ import preloaded from './preloadedCurriculum.json';
 import {getClasses,TERMS,type ClassId,type AcademicLibrary,type SchemeOfWork,type AcademicSubject,type Term} from './academic';
 
 type Props={library:AcademicLibrary;selected:ClassId|null;onSelect:(id:ClassId)=>void;onBack:()=>void;onOpenLegacy:()=>void;legacyCount:number;onLibraryChange:(next:AcademicLibrary)=>void;saved:boolean;saveError:string;onGenerate:(scheme:SchemeOfWork,subject:AcademicSubject)=>void;onOpenScopedEditor:(classId:ClassId,subjectId:string,term:Term)=>void;lastLesson?:{id:string;name:string};onResumeLastLesson:()=>void;legacyProjects:(LegacyProject & ClassExportProject)[];storageReady:boolean;onOpenLesson:(id:string)=>void;onMigrate:(projectId:string,classId:ClassId,subjectId:string,term:Term,sessionId:string)=>void};
-type Area='classes'|'curriculum'|'review'|'settings';
+type Area='classes'|'curriculum'|'settings';
 const groups=['Nursery','Primary','Junior Secondary','Senior Secondary'];
 const names=(classId:string)=>preloaded.schemes.filter(s=>s.class_id===classId);
 export default function ClassHome({library,selected,onSelect,onBack,onOpenLegacy,legacyCount,onLibraryChange,saved,saveError,onGenerate,onOpenScopedEditor,lastLesson,onResumeLastLesson,legacyProjects,onMigrate,onOpenLesson,storageReady}:Props){
  const [area,setArea]=useState<Area>('classes');
- const [tool,setTool]=useState<'sessions'|'classes'|'backup'|'migration'|'templates'|null>(null);
+ const [tool,setTool]=useState<'sessions'|'classes'|'backup'|'migration'|'templates'|'repair'|null>(null);
  const [openedSubject,setOpenedSubject]=useState<string|null>(null);
  const [editorTerm,setEditorTerm]=useState<Term>(()=>{const value=localStorage.getItem('sowa-selected-term');return TERMS.includes(value as Term)?value as Term:'First Term'});
  const [overviewSubject,setOverviewSubject]=useState<string|null>(null);
@@ -44,8 +43,7 @@ export default function ClassHome({library,selected,onSelect,onBack,onOpenLegacy
   <header className="studio-topbar"><div className="studio-logo"><img className="studio-mark-logo" src="/assets/sowa-logo.png" alt="Seat of Wisdom Academy logo"/><div><strong>SOWA Lessons</strong><small>Curriculum &amp; Publishing Studio</small></div></div><div className="studio-topbar-right"><span>{session?.label??'No session'}</span><span className="academic-save-status" role="status">{saveError?'Save error':saved?'Saved to server':'Saving…'}</span></div></header>
   <nav className="studio-main-nav" aria-label="Main navigation">
    <button type="button" className={area==='classes'?'active':''} onClick={()=>go('classes')}>Classes &amp; Subjects</button>
-   <button type="button" className={area==='curriculum'?'active':''} onClick={()=>go('curriculum')}>Import &amp; Library <span>{preloaded.schemes.length}</span></button>
-   <button type="button" className={area==='review'?'active':''} onClick={()=>go('review')}>Review &amp; Approve <span>{library.schemes.filter(s=>s.status!=='approved'&&s.sessionId===session?.id).length}</span></button>
+   <button type="button" className={area==='curriculum'?'active':''} onClick={()=>go('curriculum')}>Curriculum Import</button>
    <button type="button" className={area==='settings'?'active':''} onClick={()=>go('settings')}>Settings &amp; Tools</button>
   </nav>
   {area==='settings'?<section className="studio-settings"><div className="academic-intro"><h1>Settings &amp; Tools</h1><p>Manage academic sessions, classes, backups and legacy lesson notes.</p></div><div className="studio-tool-grid">
@@ -54,22 +52,24 @@ export default function ClassHome({library,selected,onSelect,onBack,onOpenLegacy
    <button type="button" onClick={()=>setTool('backup')}>Backups &amp; Recovery<small>Protect or restore curriculum</small></button>
    <button type="button" onClick={()=>setTool('templates')}>Lesson Templates<small>Create and manage reusable lesson-note layouts</small></button>
    <button type="button" onClick={()=>setTool('migration')}>Migrate Old Lessons<small>Organize lessons made previously</small></button>
+   <button type="button" onClick={()=>setTool('repair')}>Curriculum Maintenance<small>Optional topic text corrections</small></button>
    <button type="button" onClick={onOpenLegacy}>Open Legacy Editor<small>{legacyCount} saved projects</small></button>
   </div>
    {tool==='sessions'&&<SessionManager library={library} onChange={onLibraryChange} classId={selected}/>}
    {tool==='classes'&&<ClassManager library={library} onChange={onLibraryChange}/>}
    {tool==='backup'&&<CurriculumBackup library={library} onChange={onLibraryChange} legacyCount={legacyCount}/>}
    {tool==='templates'&&<TemplateManager/>}
+   {tool==='repair'&&<TopicRepair library={library} onChange={onLibraryChange}/>} 
    {tool==='migration'&&<LegacyMigration projects={legacyProjects} library={library} onMigrate={onMigrate}/>}
-  </section>:area==='review'?<><div className="academic-intro"><span className="studio-eyebrow">WORKFLOW</span><h1>Review &amp; approve schemes</h1><p>ChatGPT-prepared and imported topics appear under a class when the class, subject and session are mapped. Use Approve all pending schemes for a one-click review-status update; lesson notes can also be started directly from draft topics.</p></div><TopicRepair library={library} onChange={onLibraryChange}/><CurriculumAudit library={library} onChange={onLibraryChange}/></>:area==='curriculum'?<><div className="academic-intro"><span className="studio-eyebrow">IMPORT &amp; LIBRARY</span><h1>Bring schemes into the Studio</h1><p>Upload extracted JSON or browse bundled topics. Check the class, subject and term before installing. Installed schemes are drafts until approved.</p></div><CurriculumInstaller library={library} onChange={onLibraryChange} initialClassId={curriculumFilter?.classId} initialSubject={curriculumFilter?.subject}/></>:!selected?<><div className="academic-intro"><span className="studio-eyebrow">ACADEMIC WORKSPACE</span><h1>Classes &amp; Subjects</h1><p>Choose a class to see available subjects, schemes of work and lesson notes.</p></div>
-   <div className="studio-overview"><div><strong>{classes.filter(c=>c.active).length}</strong><span>Active classes</span></div><div><strong>{library.schemes.filter(s=>s.sessionId===session?.id).length}</strong><span>Term schemes in {session?.label??'active session'}</span></div><div><strong>{library.subjects.filter(s=>s.active).length}</strong><span>Installed subjects</span></div></div>
+  </section>:area==='curriculum'?<><div className="academic-intro"><span className="studio-eyebrow">IMPORT &amp; LIBRARY</span><h1>Bring schemes into the Studio</h1><p>The bundled curriculum is already available in Classes & Subjects. Upload additional schemes only when needed; structurally valid records are added automatically without replacing existing schemes.</p></div><CurriculumInstaller library={library} onChange={onLibraryChange} initialClassId={curriculumFilter?.classId} initialSubject={curriculumFilter?.subject}/></>:!selected?<><div className="academic-intro"><span className="studio-eyebrow">ACADEMIC WORKSPACE</span><h1>Classes &amp; Subjects</h1><p>Choose a class to see available subjects, schemes of work and lesson notes.</p></div>
+   <div className="studio-overview"><div><strong>{classes.filter(c=>c.active).length}</strong><span>Active classes</span></div><div><strong>{library.schemes.filter(s=>s.sessionId===session?.id).length}</strong><span>Term schemes in {session?.label??'active session'}</span></div><div><strong>{library.subjects.filter(s=>s.active).length}</strong><span>Available subjects</span></div></div>
    <label className="studio-class-search">Find a class<input type="search" value={classQuery} onChange={e=>setClassQuery(e.target.value)} placeholder="Search classes…"/></label>{lastLesson&&<button type="button" className="resume-lesson" onClick={onResumeLastLesson}><span>Continue where you left off</span><strong>{lastLesson.name}</strong><small>Open the last lesson note you were editing</small></button>}
-   {allStages.map(group=>{const visible=classes.filter(c=>c.stage===group&&c.active&&c.name.toLowerCase().includes(classQuery.trim().toLowerCase()));return visible.length?<section className="class-group" key={group}><h2>{group}</h2><div className="class-card-grid">{visible.map(c=>{const summary=classSchemeSummary(c.id);return <button type="button" key={c.id} className="academic-class-card" onClick={()=>enterClass(c.id)}><span>{c.name}</span><small>{summary.schemes} term schemes · {summary.draft} drafts · {summary.approved} approved · {summary.topics} topics</small></button>})}</div></section>:null})}
+   {allStages.map(group=>{const visible=classes.filter(c=>c.stage===group&&c.active&&c.name.toLowerCase().includes(classQuery.trim().toLowerCase()));return visible.length?<section className="class-group" key={group}><h2>{group}</h2><div className="class-card-grid">{visible.map(c=>{const summary=classSchemeSummary(c.id);return <button type="button" key={c.id} className="academic-class-card" onClick={()=>enterClass(c.id)}><span>{c.name}</span><small>{summary.schemes} term schemes · {summary.topics} topics</small></button>})}</div></section>:null})}
   </>:<><button type="button" className="academic-back" onClick={back}>{(openedSubject||overviewSubject)?'← Back to subjects':'← All classes'}</button><div className="academic-intro"><span className="studio-eyebrow">{classInfo?.stage??'CLASS'}</span><h1>{classInfo?.name}</h1><p>{session?.label??'Academic session'} · {installed.length} active subjects</p></div>
    {overviewSubject&&!chosenSubject?<SubjectOverview classId={classInfo?.id??''} subjectName={overviewSubject} library={library} lessons={legacyProjects} onOpenLesson={onOpenLesson} onGenerate={onGenerate} onEdit={(id,term)=>{setEditorTerm(term);setOverviewSubject(null);setOpenedSubject(id)}} onBrowse={name=>viewCurriculum(classInfo?.id??'',name)}/>:chosenSubject?<><AcademicLessons library={library} classId={chosenSubject.classId} subjectId={chosenSubject.id} lessons={legacyProjects} onOpen={onOpenLesson}/><SchemeEditor key={chosenSubject.id+'-'+editorTerm} initialTerm={editorTerm} library={library} subject={chosenSubject} onGenerate={onGenerate} onChange={onLibraryChange} onBack={()=>setOpenedSubject(null)}/></>:<>
    {classInfo&&<ClassLessonExport key={classInfo.id} library={library} classId={classInfo.id} className={classInfo.name} projects={legacyProjects} initialTerm={editorTerm} storageReady={storageReady}/>}
    <section className="class-group"><h2>Subjects in this class</h2><p className="studio-hint">Choose a term, then open a subject to go straight to its lesson-note editor. The editor will show only this class, subject, term and its weeks.</p><label className="editor-term-select">Term for lesson notes <select value={editorTerm} onChange={e=>{const value=e.target.value as Term;setEditorTerm(value);localStorage.setItem('sowa-selected-term',value)}}>{TERMS.map(t=><option key={t}>{t}</option>)}</select></label>
-   {classInfo&&<SubjectManager key={classInfo.id} library={library} classId={classInfo.id} onChange={onLibraryChange} bundledNames={classBundledSubjects} canOpen={storageReady} onOpen={id=>onOpenScopedEditor(classInfo.id,id,editorTerm)} onBrowse={setOverviewSubject}/>} 
+   {classInfo&&<SubjectManager key={classInfo.id} library={library} classId={classInfo.id} onChange={onLibraryChange} bundledNames={[]} canOpen={storageReady} onOpen={id=>onOpenScopedEditor(classInfo.id,id,editorTerm)} onBrowse={setOverviewSubject}/>} 
    </section>
    </>}
   </>}
