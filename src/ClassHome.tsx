@@ -12,13 +12,11 @@ import LegacyMigration,{type LegacyProject} from './LegacyMigration';
 import SubjectManager from './SubjectManager';
 import SubjectOverview from './SubjectOverview';
 import TemplateManager from './TemplateManager';
-import preloaded from './preloadedCurriculum.json';
 import {getClasses,TERMS,type ClassId,type AcademicLibrary,type SchemeOfWork,type AcademicSubject,type Term} from './academic';
 
 type Props={library:AcademicLibrary;selected:ClassId|null;onSelect:(id:ClassId)=>void;onBack:()=>void;onOpenLegacy:()=>void;legacyCount:number;onLibraryChange:(next:AcademicLibrary)=>void;saved:boolean;saveError:string;onGenerate:(scheme:SchemeOfWork,subject:AcademicSubject)=>void;onOpenScopedEditor:(classId:ClassId,subjectId:string,term:Term)=>void;lastLesson?:{id:string;name:string};onResumeLastLesson:()=>void;legacyProjects:(LegacyProject & ClassExportProject)[];storageReady:boolean;onOpenLesson:(id:string)=>void;onMigrate:(projectId:string,classId:ClassId,subjectId:string,term:Term,sessionId:string)=>void};
 type Area='classes'|'curriculum'|'settings';
 const groups=['Nursery','Primary','Junior Secondary','Senior Secondary'];
-const names=(classId:string)=>preloaded.schemes.filter(s=>s.class_id===classId);
 export default function ClassHome({library,selected,onSelect,onBack,onOpenLegacy,legacyCount,onLibraryChange,saved,saveError,onGenerate,onOpenScopedEditor,lastLesson,onResumeLastLesson,legacyProjects,onMigrate,onOpenLesson,storageReady}:Props){
  const [area,setArea]=useState<Area>('classes');
  const [tool,setTool]=useState<'sessions'|'classes'|'backup'|'migration'|'templates'|'repair'|null>(null);
@@ -30,15 +28,13 @@ export default function ClassHome({library,selected,onSelect,onBack,onOpenLegacy
  const classes=getClasses(library),session=library.sessions.find(s=>s.active)??library.sessions[0];
  const classInfo=classes.find(c=>c.id===selected);
  const chosenSubject=library.subjects.find(s=>s.id===openedSubject&&s.classId===selected&&s.active);
- const bundled=selected?names(selected):[];
- const classBundledSubjects=[...new Set(bundled.map(s=>s.subject))].sort();
  const installed=selected?library.subjects.filter(s=>s.classId===selected&&s.active):[];
  const allStages=[...new Set([...groups,...classes.map(c=>c.stage)])];
  const go=(next:Area)=>{setArea(next);setTool(null);setOpenedSubject(null);setOverviewSubject(null);setCurriculumFilter(null);if(next!=='classes')onBack()};
  const viewCurriculum=(classId:string,subject:string)=>{setCurriculumFilter({classId,subject});setArea('curriculum');setTool(null);setOpenedSubject(null);onBack()};
  const enterClass=(id:ClassId)=>{setArea('classes');setOpenedSubject(null);setOverviewSubject(null);onSelect(id)};
  const back=()=>{if(openedSubject){setOpenedSubject(null);return}if(overviewSubject){setOverviewSubject(null);return}onBack()};
- const classSchemeSummary=(id:string)=>{const rows=library.schemes.filter(s=>s.classId===id&&s.sessionId===session?.id);return {schemes:rows.length,draft:rows.filter(s=>s.status!=='approved').length,approved:rows.filter(s=>s.status==='approved').length,topics:rows.reduce((n,s)=>n+s.weeks.reduce((m,w)=>m+w.topics.length,0),0)}};
+ const classSchemeSummary=(id:string)=>{const rows=library.schemes.filter(s=>s.classId===id&&s.sessionId===session?.id);return {schemes:rows.length,topics:rows.reduce((n,s)=>n+s.weeks.reduce((m,w)=>m+w.topics.length,0),0)}};
  return <div className="academic-home academic-studio">
   <header className="studio-topbar"><div className="studio-logo"><img className="studio-mark-logo" src="/assets/sowa-logo.png" alt="Seat of Wisdom Academy logo"/><div><strong>SOWA Lessons</strong><small>Curriculum &amp; Publishing Studio</small></div></div><div className="studio-topbar-right"><span>{session?.label??'No session'}</span><span className="academic-save-status" role="status">{saveError?'Save error':saved?'Saved to server':'Saving…'}</span></div></header>
   <nav className="studio-main-nav" aria-label="Main navigation">
