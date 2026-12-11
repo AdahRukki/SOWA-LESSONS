@@ -1,0 +1,10 @@
+import {useState,type FormEvent} from 'react';
+export function PasswordForm({target,onDone,onCancel}:{target?:string;onDone:()=>void;onCancel:()=>void}){
+ const [currentPassword,setCurrent]=useState(''),[newPassword,setNew]=useState(''),[confirm,setConfirm]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ async function submit(e:FormEvent){e.preventDefault();if(newPassword!==confirm){setError('Passwords do not match.');return}setBusy(true);setError('');try{
+ const r=await fetch(target?'/api/users/'+encodeURIComponent(target)+'/password':'/api/password',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(target?{newPassword}:{currentPassword,newPassword}),signal:AbortSignal.timeout(10000)});
+ if(!r.ok)throw Error(r.status===403?'Password verification failed or access denied.':'Password update failed (HTTP '+r.status+')');
+ setCurrent('');setNew('');setConfirm('');onDone();
+ }catch(e){setError(e instanceof Error?e.message:'Password update failed.')}finally{setBusy(false)}}
+ return <form onSubmit={submit} style={{display:'grid',gap:12,padding:16,maxWidth:420}}><h3>{target?'Reset password for '+target:'Change password'}</h3>{!target&&<label>Current password <input type="password" autoComplete="current-password" required maxLength={256} value={currentPassword} onChange={e=>setCurrent(e.target.value)}/></label>}<label>New password <input type="password" autoComplete="new-password" required minLength={16} maxLength={256} value={newPassword} onChange={e=>setNew(e.target.value)}/></label><label>Confirm new password <input type="password" autoComplete="new-password" required minLength={16} maxLength={256} value={confirm} onChange={e=>setConfirm(e.target.value)}/></label><p>At least 16 characters. Existing sessions will be revoked.</p>{error&&<p role="alert">{error}</p>}<button disabled={busy}>{busy?'Saving…':'Save password'}</button><button type="button" disabled={busy} onClick={onCancel}>Cancel</button></form>
+}
