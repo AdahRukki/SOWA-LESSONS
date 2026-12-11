@@ -22,10 +22,10 @@ export async function downloadDocx(project:ExportProject,settings:PageSettings):
  const blob=await Packer.toBlob(doc);const a=document.createElement('a');const url=URL.createObjectURL(blob);a.href=url;a.download=clean(project.name).replace(/[^a-z0-9 -]/gi,'').replace(/\s+/g,'-')+'.docx';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);if(settings.showTOC)warnings.push('In Microsoft Word, right-click the table of contents and select Update Field → Update entire table to calculate final page numbers. Some WPS versions may require manual field updating.');return {warnings};
 }
 
-export type ClassExportDocument={className:string;session:string;term:string;subjects:SubjectExportGroup[]};
+export type ClassExportDocument={className:string;session:string;term:string;subjects:SubjectExportGroup[];groupBy?:'subject'|'class'};
 export async function downloadClassDocx(input:ClassExportDocument,settings:PageSettings,includeSchemes=false):Promise<{warnings:string[]}>{
  const subjects=input.subjects.filter(g=>g.projects.some(p=>p.weeks.length));
- if(!subjects.length)throw Error('Select at least one subject with saved lesson notes.');
+ if(!subjects.length)throw Error('Select at least one '+(input.groupBy==='class'?'class':'subject')+' with saved lesson notes.');
  const warnings=['In Microsoft Word, right-click the table of contents and choose Update Field → Update entire table to calculate final page numbers.'];
  const [short,long]=sizes[settings.paper],landscape=settings.orientation==='landscape';
  const width=mm(landscape?long:short),height=mm(landscape?short:long),margin=mm(settings.marginMm);
@@ -34,7 +34,7 @@ export async function downloadClassDocx(input:ClassExportDocument,settings:PageS
  const center=(text:string,heading?:typeof HeadingLevel.TITLE)=>new Paragraph({text,heading,alignment:AlignmentType.CENTER,spacing:{after:200}});
  const children:Array<Paragraph|Table|TableOfContents>=[
   ...(logoBytes?[new Paragraph({children:[new ImageRun({data:logoBytes,type:'png',transformation:{width:132,height:133}})],alignment:AlignmentType.CENTER,spacing:{after:280}})]:[]),
-  center('SEAT OF WISDOM ACADEMY, ASABA',HeadingLevel.TITLE),center(input.className+' Lesson Notes',HeadingLevel.TITLE),center(input.session+' Academic Session'),center(input.term),center(subjects.length+' Selected Subjects'),
+  center('SEAT OF WISDOM ACADEMY, ASABA',HeadingLevel.TITLE),center(input.className+' Lesson Notes',HeadingLevel.TITLE),center(input.session+' Academic Session'),center(input.term),center(subjects.length+(input.groupBy==='class'?' Selected Classes':' Selected Subjects')),
   new Paragraph({text:'Table of Contents',heading:HeadingLevel.TITLE,pageBreakBefore:true}),
   new TableOfContents('Contents',{hyperlink:true,headingStyleRange:'1-2'})
  ];

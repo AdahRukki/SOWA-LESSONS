@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import ClassLessonExport from './ClassLessonExport';
+import SubjectWorkspace from './SubjectWorkspace';
 import type {ClassExportProject} from './classExportSelection';
 import SchemeEditor from './SchemeEditor';
 import AcademicLessons from './AcademicLessons';
@@ -19,6 +20,8 @@ type Area='classes'|'curriculum'|'settings';
 const groups=['Nursery','Primary','Junior Secondary','Senior Secondary'];
 export default function ClassHome({library,selected,onSelect,onBack,onOpenLegacy,legacyCount,onLibraryChange,saved,saveError,onGenerate,onOpenScopedEditor,lastLesson,onResumeLastLesson,legacyProjects,onMigrate,onOpenLesson,storageReady}:Props){
  const [area,setArea]=useState<Area>('classes');
+ const [view,setView]=useState<'class'|'subject'>(()=>localStorage.getItem('sowa-browse-view')==='subject'?'subject':'class');
+ const switchView=(next:'class'|'subject')=>{setView(next);localStorage.setItem('sowa-browse-view',next);setOpenedSubject(null);setOverviewSubject(null);onBack()};
  const [tool,setTool]=useState<'sessions'|'classes'|'backup'|'migration'|'templates'|'repair'|null>(null);
  const [openedSubject,setOpenedSubject]=useState<string|null>(null);
  const [editorTerm,setEditorTerm]=useState<Term>(()=>{const value=localStorage.getItem('sowa-selected-term');return TERMS.includes(value as Term)?value as Term:'First Term'});
@@ -42,6 +45,7 @@ export default function ClassHome({library,selected,onSelect,onBack,onOpenLegacy
    <button type="button" className={area==='curriculum'?'active':''} onClick={()=>go('curriculum')}>Curriculum Import</button>
    <button type="button" className={area==='settings'?'active':''} onClick={()=>go('settings')}>Settings &amp; Tools</button>
   </nav>
+  {area==='classes'&&<div className="class-export-select" role="group" aria-label="Browse lesson notes"><button type="button" aria-pressed={view==='class'} className={view==='class'?'active':''} onClick={()=>switchView('class')}>By class</button><button type="button" aria-pressed={view==='subject'} className={view==='subject'?'active':''} onClick={()=>switchView('subject')}>By subject</button></div>}
   {area==='settings'?<section className="studio-settings"><div className="academic-intro"><h1>Settings &amp; Tools</h1><p>Manage academic sessions, classes, backups and legacy lesson notes.</p></div><div className="studio-tool-grid">
    <button type="button" onClick={()=>setTool('sessions')}>Academic Sessions<small>Select or create a school year</small></button>
    <button type="button" onClick={()=>setTool('classes')}>Manage Classes<small>Rename, reorder, add or hide classes</small></button>
@@ -57,7 +61,7 @@ export default function ClassHome({library,selected,onSelect,onBack,onOpenLegacy
    {tool==='templates'&&<TemplateManager/>}
    {tool==='repair'&&<TopicRepair library={library} onChange={onLibraryChange}/>} 
    {tool==='migration'&&<LegacyMigration projects={legacyProjects} library={library} onMigrate={onMigrate}/>}
-  </section>:area==='curriculum'?<><div className="academic-intro"><span className="studio-eyebrow">IMPORT &amp; LIBRARY</span><h1>Bring schemes into the Studio</h1><p>The bundled curriculum is already available in Classes & Subjects. Upload additional schemes only when needed; structurally valid records are added automatically without replacing existing schemes.</p></div><CurriculumInstaller library={library} onChange={onLibraryChange} initialClassId={curriculumFilter?.classId} initialSubject={curriculumFilter?.subject}/></>:!selected?<><div className="academic-intro"><span className="studio-eyebrow">ACADEMIC WORKSPACE</span><h1>Classes &amp; Subjects</h1><p>Choose a class to see available subjects, schemes of work and lesson notes.</p></div>
+  </section>:area==='curriculum'?<><div className="academic-intro"><span className="studio-eyebrow">IMPORT &amp; LIBRARY</span><h1>Bring schemes into the Studio</h1><p>The bundled curriculum is already available in Classes & Subjects. Upload additional schemes only when needed; structurally valid records are added automatically without replacing existing schemes.</p></div><CurriculumInstaller library={library} onChange={onLibraryChange} initialClassId={curriculumFilter?.classId} initialSubject={curriculumFilter?.subject}/></>:view==='subject'?<SubjectWorkspace library={library} projects={legacyProjects} term={editorTerm} onTerm={term=>{setEditorTerm(term);localStorage.setItem('sowa-selected-term',term)}} storageReady={storageReady} onOpen={onOpenScopedEditor}/>:!selected?<><div className="academic-intro"><span className="studio-eyebrow">ACADEMIC WORKSPACE</span><h1>Classes &amp; Subjects</h1><p>Choose a class to see available subjects, schemes of work and lesson notes.</p></div>
    <div className="studio-overview"><div><strong>{classes.filter(c=>c.active).length}</strong><span>Active classes</span></div><div><strong>{library.schemes.filter(s=>s.sessionId===session?.id).length}</strong><span>Term schemes in {session?.label??'active session'}</span></div><div><strong>{library.subjects.filter(s=>s.active).length}</strong><span>Available subjects</span></div></div>
    <label className="studio-class-search">Find a class<input type="search" value={classQuery} onChange={e=>setClassQuery(e.target.value)} placeholder="Search classes…"/></label>{lastLesson&&<button type="button" className="resume-lesson" onClick={onResumeLastLesson}><span>Continue where you left off</span><strong>{lastLesson.name}</strong><small>Open the last lesson note you were editing</small></button>}
    {allStages.map(group=>{const visible=classes.filter(c=>c.stage===group&&c.active&&c.name.toLowerCase().includes(classQuery.trim().toLowerCase()));return visible.length?<section className="class-group" key={group}><h2>{group}</h2><div className="class-card-grid">{visible.map(c=>{const summary=classSchemeSummary(c.id);return <button type="button" key={c.id} className="academic-class-card" onClick={()=>enterClass(c.id)}><span>{c.name}</span><small>{summary.schemes} term schemes · {summary.topics} topics</small></button>})}</div></section>:null})}
