@@ -31,3 +31,8 @@ Build succeeds; authentication, logout, password changes, role restrictions and 
 
 ## Rollback
 Keep the previous frontend build and Nginx configuration. Export any new central edits before rolling back. Do not delete either database or browser records.
+
+## Role and lesson-saving rules
+Administrators manage the full workspace and curriculum. Editors update the content of individual existing lesson weeks through the lesson PATCH API; they cannot replace workspace documents or change curriculum. Teachers read lessons and schemes. Concurrent edits to distinct weeks are merged; conflicting edits to the same week are rejected. The administrator's full-workspace saves still use document revisions and must resolve conflicts by exporting and reloading.
+
+If migrating a pre-role user table, accounts without a role default to teacher. Provision an explicit administrator using the documented command; existing assigned roles remain unchanged. The API also defaults new accounts to teacher. If Nginx is the trusted local reverse proxy and its forwarded address headers are configured correctly, set TRUST_LOCAL_PROXY=1 to enable per-client login rate limits.
