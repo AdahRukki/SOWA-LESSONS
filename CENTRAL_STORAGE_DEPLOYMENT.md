@@ -3,7 +3,17 @@
 Do not replace production until staging passes. Use a dedicated PostgreSQL database and non-superuser role, a separate staging origin and an unused loopback port. Never reuse the school portal database.
 
 ## Configuration
-Set DATABASE_URL, STUDIO_USER, STUDIO_PASSWORD (at least 16 characters), STUDIO_ORIGIN (exact HTTPS origin), PORT (default 3103) in a private environment file outside the web root. Use HTTPS only. Proxy /api/ to the loopback backend and serve dist for the frontend. Never expose the backend port publicly.
+Set DATABASE_URL, STUDIO_ORIGIN (exact HTTPS origin), PORT (default 3103) in a private environment file outside the web root. Use HTTPS only. Proxy /api/ to the loopback backend and serve dist for the frontend. Never expose the backend port publicly.
+
+## Administrator provisioning
+Load the private staging environment in the shell. Use a separate checkout and HTTPS staging origin, not the production directory.
+```bash
+read -rs -p 'Administrator password (16+ characters): ' ADMIN_PASSWORD
+echo
+printf '%s' "$ADMIN_PASSWORD" | node server/create-admin.mjs admin
+unset ADMIN_PASSWORD
+```
+The account creation command refuses duplicate usernames. Do not log or share passwords.
 
 ## Migration
 Export existing curriculum and lesson backups from every device with records before changing production. Preserve originals. Review and reconcile conflicting backups manually. The import utility expects raw AcademicLibrary and StoredData JSON, not arbitrary export wrappers. Start the backend to initialise the table, then run:
@@ -11,13 +21,13 @@ Export existing curriculum and lesson backups from every device with records bef
 node server/import.mjs curriculum reviewed-curriculum.json
 node server/import.mjs workspace reviewed-workspace.json
 ```
-The importer refuses to overwrite existing records. Verify all classes, subjects, schemes and lesson projects against source backups. The bundled primary and secondary curriculum must be merged and validated before import; do not import one over the other.
+The workspace must contain at least one reviewed project for the current editor to open. Do not invent a project to replace missing backups. The importer refuses to overwrite existing records. Verify all classes, subjects, schemes and lesson projects against source backups. The bundled primary and secondary curriculum must be merged and validated before import; do not import one over the other.
 
 ## Backups
 Set BACKUP_DIR to a private directory outside the web root. Run bash tools/backup-db.sh using the dedicated database credentials. Schedule daily only after verifying a successful backup and test restoration to a disposable database. Keep an encrypted offsite copy. No automatic deletion is configured.
 
 ## Release gates
-Build succeeds; authentication and origin checks pass; both documents load; saves survive reload and another device; conflicting revisions return 409; failed reads never trigger writes; old service worker retires; migration counts match; backup restoration succeeds. Check existing school portal and timetable remain healthy.
+Build succeeds; authentication, logout, password changes, role restrictions and origin checks pass; both documents load; saves survive reload and another device; conflicting revisions return 409; failed reads never trigger writes; old service worker retires; migration counts match; backup restoration succeeds. Check existing school portal and timetable remain healthy.
 
 ## Rollback
 Keep the previous frontend build and Nginx configuration. Export any new central edits before rolling back. Do not delete either database or browser records.
