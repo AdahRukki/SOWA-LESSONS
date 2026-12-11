@@ -11,7 +11,7 @@ async function request<T>(key:Key,options:RequestInit={}):Promise<T>{
 }
 export async function readServer<T>(key:Key):Promise<T|null>{
  const result=await request<{value:T|null;revision:number}>(key);
- if(!Number.isSafeInteger(result.revision)||result.revision<0)throw Error('Invalid server revision');
+ if(!Number.isSafeInteger(result.revision)||result.revision<0||(result.revision===0?result.value!==null:result.value==null))throw Error('Invalid server document or revision');
  revisions.set(key,result.revision);
  return result.value;
 }

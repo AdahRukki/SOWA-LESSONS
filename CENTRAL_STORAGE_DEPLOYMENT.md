@@ -21,7 +21,7 @@ Export existing curriculum and lesson backups from every device with records bef
 node server/import.mjs curriculum reviewed-curriculum.json
 node server/import.mjs workspace reviewed-workspace.json
 ```
-The workspace must contain at least one reviewed project for the current editor to open. Do not invent a project to replace missing backups. The importer refuses to overwrite existing records. Verify all classes, subjects, schemes and lesson projects against source backups. The bundled primary and secondary curriculum must be merged and validated before import; do not import one over the other.
+A new installation can open an empty lesson workspace and create its first project without importing a backup. No workspace record is created until the administrator saves the first project. If existing projects need to be migrated, import the reviewed workspace before creating new projects. The importer refuses to overwrite existing records; legacy browser records are not deleted or silently imported. Verify all classes, subjects, schemes and lesson projects against source backups. The bundled primary and secondary curriculum must be merged and validated before import; do not import one over the other.
 
 ## Backups
 Set BACKUP_DIR to a private directory outside the web root. Run bash tools/backup-db.sh using the dedicated database credentials. Schedule daily only after verifying a successful backup and test restoration to a disposable database. Keep an encrypted offsite copy. No automatic deletion is configured.
