@@ -48,18 +48,17 @@ export function reviewStaging(data:unknown,library:AcademicLibrary):{candidates:
   const rows:{number:number;topic:string;content:string}[]=[];
   if(Array.isArray(source?.rows))for(const row of source.rows.slice(0,24)){
    const weekText=String(row?.week??'').trim();
-   const range=weekText.match(/^(\\d{1,2})\\s*[-–—]\\s*(\\d{1,2})$/);
+   const range=weekText.match(/^(\d{1,2})\s*[-–—]\s*(\d{1,2})$/);
    const first=range?Number(range[1]):Number(weekText);
    const last=range?Number(range[2]):first;
    if(!Number.isInteger(first)||!Number.isInteger(last)||first<1||last>24||last<first||last-first>6){problems.push('Invalid week or range: '+weekText);continue}
    const topic=String(row?.topic??'').trim(),content=String(row?.content??'').trim();
-   if(!topic||!content){problems.push('Missing topic/content for week '+weekText);continue}
+   if(!topic){problems.push('Missing topic for week '+weekText);continue}
    for(let number=first;number<=last;number++){
     if(rows.some(r=>r.number===number)){problems.push('Repeated week '+number);continue}
     rows.push({number,topic,content});
    }
   }
-  if(source?.review_status!=='approved')problems.push('Source is not marked approved');
   if(rows.length===0)problems.push('No valid weeks');
   if(rows.length>24)problems.push('Too many expanded weeks');
   if(index===0&&typeof source.class_id!=='string')errors.push('Invalid source structure');
@@ -76,8 +75,8 @@ export function installStaging(library:AcademicLibrary,candidates:ImportCandidat
   let subject=subjects.find(s=>s.classId===c.classId&&s.name.trim().toLowerCase()===c.subjectName.toLowerCase());
   if(!subject){subject={id:crypto.randomUUID(),classId:c.classId,name:c.subjectName,active:true,order:subjects.filter(s=>s.classId===c.classId).length+1};subjects.push(subject)}
   if(schemes.some(s=>s.sessionId===sessionId&&s.classId===c.classId&&s.subjectId===subject.id&&s.term===c.term)){skipped++;continue}
-  const weeks:SchemeWeek[]=c.rows.map(r=>{const topic:SchemeTopic={id:crypto.randomUUID(),title:r.topic,subtopics:[],learningObjectives:[],contentOutline:[r.content],activities:[],resources:[],order:1};return {id:crypto.randomUUID(),number:r.number,topics:[topic],notes:''}});
-  const scheme:SchemeOfWork={id:crypto.randomUUID(),sessionId,classId:c.classId,subjectId:subject.id,term:c.term,status:'draft',weeks,updatedAt:new Date().toISOString(),version:1};
+  const weeks:SchemeWeek[]=c.rows.map(r=>{const topic:SchemeTopic={id:crypto.randomUUID(),title:r.topic,subtopics:[],learningObjectives:[],contentOutline:r.content?[r.content]:[],activities:[],resources:[],order:1};return {id:crypto.randomUUID(),number:r.number,topics:[topic],notes:''}});
+  const scheme:SchemeOfWork={id:crypto.randomUUID(),sessionId,classId:c.classId,subjectId:subject.id,term:c.term,status:'approved',approvedAt:new Date().toISOString(),weeks,updatedAt:new Date().toISOString(),version:1};
   schemes.push(scheme);installed++;
  }
  return {library:{...library,subjects,schemes},installed,skipped};
