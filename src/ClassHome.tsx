@@ -6,7 +6,7 @@ import AcademicLessons from './AcademicLessons';
 import ClassManager from './ClassManager';
 import CurriculumInstaller from './CurriculumInstaller';
 import CurriculumAudit from './CurriculumAudit';
-import TopicRepair from './TopicRepair';
+import TopicRepair from './TopicRepairPanel';
 import SessionManager from './SessionManager';
 import CurriculumBackup from './CurriculumBackup';
 import LegacyMigration,{type LegacyProject} from './LegacyMigration';
