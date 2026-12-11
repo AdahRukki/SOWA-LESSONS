@@ -1,0 +1,19 @@
+import {useEffect,useState,type ReactNode,type FormEvent} from 'react';
+async function api(path:string,options:RequestInit={}){
+ const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);
+ try{return await fetch('/api/'+path,{...options,credentials:'same-origin',cache:'no-store',signal:controller.signal})}finally{clearTimeout(timer)}
+}
+export function AuthGate({children}:{children:ReactNode}){
+ const [status,setStatus]=useState<'checking'|'login'|'ready'|'error'>('checking');
+ const [username,setUsername]=useState('');const [password,setPassword]=useState('');
+ const [visible,setVisible]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+ async function check(){setStatus('checking');try{const r=await api('me');setStatus(r.ok?'ready':r.status===401?'login':'error')}catch{setStatus('error')}}
+ useEffect(()=>{void check()},[]);
+ async function login(e:FormEvent){e.preventDefault();setBusy(true);setError('');try{
+ const r=await api('login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});
+ if(!r.ok){setError(r.status===401?'Incorrect username or password.':r.status===429?'Too many attempts. Try again shortly.':'Unable to sign in. Try again.');return}
+ setPassword('');await check();
+ }catch{setError('Cannot reach the server. Try again.')}finally{setBusy(false)}}
+ if(status==='ready')return <>{children}</>;
+ return <main style={{minHeight:'100vh',display:'grid',placeItems:'center',background:'#f5f8fc',padding:24}}><section style={{width:'100%',maxWidth:420,background:'white',padding:32,borderRadius:16,border:'1px solid #dce5ee',boxSizing:'border-box'}}><img src="/assets/sowa-logo.png" alt="Seat of Wisdom Academy" style={{width:72,display:'block',margin:'0 auto'}}/><h1 style={{color:'#0066ad',textAlign:'center'}}>SOWA Lessons</h1>{status==='checking'?<p role="status">Checking session…</p>:status==='error'?<><p role="alert">Unable to connect to the authentication server.</p><button onClick={()=>void check()}>Retry connection</button></>:<form onSubmit={login} style={{display:'grid',gap:12}}><h2>Sign in</h2><label>Username<input style={{display:'block',width:'100%',padding:10,boxSizing:'border-box'}} autoComplete="username" required value={username} onChange={e=>setUsername(e.target.value)}/></label><label>Password<input style={{display:'block',width:'100%',padding:10,boxSizing:'border-box'}} type={visible?'text':'password'} autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label><label><input type="checkbox" checked={visible} onChange={e=>setVisible(e.target.checked)}/> Show password</label>{error&&<p role="alert">{error}</p>}<button disabled={busy} style={{background:'#0066ad',color:'white',padding:12,border:0,borderRadius:8}}>{busy?'Signing in…':'Sign in'}</button></form>}<p><a href="/">Return to home</a></p></section></main>
+}
