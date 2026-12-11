@@ -2,7 +2,7 @@ import express from 'express';
 import pg from 'pg';
 import {initAuth,installAuth} from './auth.mjs';
 import {replaceLessonContent} from './workspace.mjs';
-import {installInitialCurriculum} from './curriculum.mjs';
+import {ensureBundledCurriculum,approveLibrary} from './curriculum.mjs';
 const {Pool}=pg;
 const {DATABASE_URL,STUDIO_ORIGIN}=process.env;
 if(!DATABASE_URL||!STUDIO_ORIGIN)throw Error('Set DATABASE_URL and STUDIO_ORIGIN');
@@ -15,11 +15,13 @@ app.use(express.json({limit:'20mb'}));
 await initAuth(pool);
 installAuth(app,pool,STUDIO_ORIGIN);
 await pool.query('CREATE TABLE IF NOT EXISTS studio_documents (key text PRIMARY KEY, value jsonb NOT NULL, revision integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now())');
+const curriculumBootstrap=await ensureBundledCurriculum(pool);
+console.log('Curriculum ready',curriculumBootstrap);
 app.get('/api/health',async(req,res)=>{await pool.query('SELECT 1');res.json({ok:true})});
 app.post('/api/curriculum/install',async(req,res)=>{
  if(req.studioUser.role!=='admin')return res.sendStatus(403);
- const installed=await installInitialCurriculum(pool);
- res.status(installed?201:200).json({installed});
+ const result=await ensureBundledCurriculum(pool);
+ res.status(result.installed?201:200).json(result);
 });
 const allowed=new Set(['curriculum','workspace']);
 app.get('/api/documents/:key',async(req,res)=>{
@@ -28,12 +30,13 @@ app.get('/api/documents/:key',async(req,res)=>{
  res.json(result.rows[0]??{value:null,revision:0});
 });
 app.put('/api/documents/:key',async(req,res)=>{
- const key=req.params.key,{value,revision}=req.body??{};
+ const key=req.params.key,{revision}=req.body??{};let {value}=req.body??{};
  if(req.studioUser.role!=='admin')return res.sendStatus(403);
  if(!allowed.has(key))return res.sendStatus(404);
  if(!value||typeof value!=='object'||!Number.isSafeInteger(revision)||revision<0)return res.sendStatus(400);
  if(key==='curriculum'&&(!Array.isArray(value.classes)||!Array.isArray(value.subjects)||!Array.isArray(value.schemes)))return res.sendStatus(400);
  if(key==='workspace'&&!Array.isArray(value.projects))return res.sendStatus(400);
+ if(key==='curriculum'){if(value.schemes.some(s=>!s||typeof s!=='object'))return res.sendStatus(400);value=approveLibrary(value)}
  const result=revision===0?await pool.query('INSERT INTO studio_documents(key,value) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING revision',[key,JSON.stringify(value)]):await pool.query('UPDATE studio_documents SET value=$2,revision=revision+1,updated_at=now() WHERE key=$1 AND revision=$3 RETURNING revision',[key,JSON.stringify(value),revision]);
  if(!result.rowCount)return res.status(409).json({error:'Another session changed this document. Export your changes before reloading.'});
  res.json(result.rows[0]);
