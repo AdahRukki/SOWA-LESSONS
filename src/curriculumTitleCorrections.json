@@ -2,7 +2,7 @@
  "source": "THE COMPLETE SCHEME OF WORK FOR PRE-PRIMARY & PRIMARY SCHOOLS(1).pdf",
  "sourcePages": 985,
  "sourceTopicMatches": 3643,
- "unchanged": 1751,
+ "unchanged": 1703,
  "repairs": {
   "d8896a93-e6e3-5c45-af65-1c0882eabb26": [
    "Introduction to",
@@ -102,7 +102,7 @@
   ],
   "de365551-687b-5975-9b3f-3203dbb21ad0": [
    "Clean and Dirty",
-   "Clean and Dirty Environments -",
+   "Clean and Dirty Environments - Effects and Importance",
    20,
    3
   ],
@@ -354,13 +354,13 @@
   ],
   "001b1d04-0177-53d9-8595-97f3e2b5653e": [
    "SPEECH - Sounds",
-   "SPEECH - Sounds /a/ - /g/, WRITING",
+   "SPEECH - Sounds /a/ - /g/, WRITING - Pattern Making: Tracing Curves, RHYME - \"Hands Are For Clapping\"",
    44,
    3
   ],
   "7ec95066-dc26-527b-83f5-74829bd88f40": [
    "SPEECH - Sounds",
-   "SPEECH - Sounds /a/ - /k/ (Introducing /h/, /i/, /j/, /k/), WRITING",
+   "SPEECH - Sounds /a/ - /k/ (Introducing /h/, /i/, /j/, /k/), WRITING - Tracing Curves, RHYME - \"When Do You Wee?\"",
    45,
    4
   ],
@@ -372,7 +372,7 @@
   ],
   "b81571d2-088d-5acc-a484-ce7c1b8fcc43": [
    "SPEECH - Sounds",
-   "SPEECH - Sounds /a/ - /k/, WRITING",
+   "SPEECH - Sounds /a/ - /k/, WRITING - Tracing Curves, RHYME - \"When Do You Wee?\"",
    45,
    7
   ],
@@ -390,7 +390,7 @@
   ],
   "40681ebb-7ff3-58ff-95cb-7cee591c9737": [
    "SPEECH - Sounds",
-   "SPEECH - Sounds /a/ - /p/ (Introducing /n/, /o/, /p/), WRITING",
+   "SPEECH - Sounds /a/ - /p/ (Introducing /n/, /o/, /p/), WRITING - Tracing Letter 'b', RHYME - \"If All The Rain Drops\"",
    47,
    10
   ],
@@ -402,19 +402,19 @@
   ],
   "77e94392-6cf9-5893-8d31-2b8ba9737320": [
    "SPEECH - Sounds",
-   "SPEECH - Sounds /a/ - /t/ (Introducing /q/, /r/, /s/, /t/), WRITING - Tracing and Writing Letters a",
+   "SPEECH - Sounds /a/ - /t/ (Introducing /q/, /r/, /s/, /t/), WRITING - Tracing and Writing Letters a - b, RHYME - \"I Wash My Hands\"",
    48,
    2
   ],
   "9dc8f2dc-a285-510c-b3bc-5aea02d9a5f2": [
    "SPEECH - Sounds",
-   "SPEECH - Sounds /a/ - /t/, WRITING",
+   "SPEECH - Sounds /a/ - /t/, WRITING - Tracing and Writing Letters a - b, RHYME - \"I Wash My Hands\"",
    48,
    3
   ],
   "de030c94-5ad0-58e0-82be-471cb403abce": [
    "SPEECH - Sounds",
-   "SPEECH - Sounds /a/ - /w/ (Introducing /u/, /v/, /w/), WRITING - Tracing and Writing Letters c",
+   "SPEECH - Sounds /a/ - /w/ (Introducing /u/, /v/, /w/), WRITING - Tracing and Writing Letters c - d, RHYME - \"Old MacDonald Had A Farm\"",
    49,
    4
   ],
@@ -426,25 +426,25 @@
   ],
   "e8c7f981-9853-5caa-8af1-a447c8be2457": [
    "SPEECH - Sounds",
-   "SPEECH - Sounds /a/ - /w/, WRITING - Tracing and Writing Letters c",
+   "SPEECH - Sounds /a/ - /w/, WRITING - Tracing and Writing Letters c - d, RHYME - \"Old MacDonald Had A Farm\"",
    50,
    7
   ],
   "2ddd4dad-05b2-516b-9615-6957a4353c91": [
    "SPEECH - Sounds",
-   "SPEECH - Sounds /a/ - /z/ (Introducing /x/, /y/, /z/), WRITING - Tracing and Writing Letters e",
+   "SPEECH - Sounds /a/ - /z/ (Introducing /x/, /y/, /z/), WRITING - Tracing and Writing Letters e - f, RHYME - \"Grandpa's Farm\"",
    50,
    8
   ],
   "fcf03cfd-60aa-530a-bbd2-3dd3f27f2613": [
    "SPEECH - Sounds",
-   "SPEECH - Sounds /a/ - /z/, WRITING - Tracing and Writing Letters e",
+   "SPEECH - Sounds /a/ - /z/, WRITING - Tracing and Writing Letters e - f, RHYME - \"Grandpa's Farm\"",
    50,
    9
   ],
   "fd3e7122-2cb8-5e5e-b5f4-7a9bcead87c8": [
    "SPEECH - Sounds",
-   "SPEECH - Sounds /a/ - /z/, WRITING - Tracing and Writing Letters g",
+   "SPEECH - Sounds /a/ - /z/, WRITING - Tracing and Writing Letters g - h, RHYME - Random Rhymes",
    51,
    10
   ],
@@ -522,7 +522,7 @@
   ],
   "e29a8448-8762-5979-83ba-d91fee69fab1": [
    "NUMBERS 0-10:",
-   "NUMBERS 0-10: Reading, Counting, Recognition, Tracing and Writing Number 1, Shape Recognition",
+   "NUMBERS 0-10: Reading, Counting, Recognition, Tracing and Writing Number 1, Shape Recognition - Circle",
    58,
    3
   ],
@@ -540,7 +540,7 @@
   ],
   "4d8b7004-d4c4-5355-811a-ed9cdb67ca56": [
    "NUMBERS 0-12:",
-   "NUMBERS 0-12: Reading, Counting, Recognition, Tracing",
+   "NUMBERS 0-12: Reading, Counting, Recognition, Tracing and Writing Number 2",
    59,
    7
   ],
@@ -576,7 +576,7 @@
   ],
   "bcb4fac9-8f6b-5c6b-b5b9-f54b9e5ad680": [
    "NUMBERS 0-15:",
-   "NUMBERS 0-15: Reading, Counting,",
+   "NUMBERS 0-15: Reading, Counting, Recognition, Tracing and Writing 0-3, Number Games",
    63,
    3
   ],
@@ -612,7 +612,7 @@
   ],
   "2000e2c4-b746-5788-a749-771d27803606": [
    "NUMBERS 0-20:",
-   "NUMBERS 0-20: Reading, Counting, Recognition, Tracing and Writing 0-5, Shape",
+   "NUMBERS 0-20: Reading, Counting, Recognition, Tracing and Writing 0-5, Shape - Rectangle",
    66,
    10
   ],
@@ -792,7 +792,7 @@
   ],
   "71b1e9f2-17e4-5048-b8d1-c914f88ed967": [
    "CLOSING/VACATI",
-   "CLOSING/VACATI ON",
+   "CLOSING/VACATION",
    88,
    13
   ],
@@ -894,7 +894,7 @@
   ],
   "e665efa5-a76f-50ce-99e4-ece8db6e9442": [
    "CLOSING/VACATI",
-   "CLOSING/VACATI ON",
+   "CLOSING/VACATION",
    98,
    13
   ],
@@ -1068,7 +1068,7 @@
   ],
   "e09d6279-db3e-5dff-8714-e445a6d65f37": [
    "VERTICAL",
-   "VERTICAL LINES Writing vertical",
+   "VERTICAL LINES Writing vertical lines |||| |||| ||||",
    118,
    3
   ],
@@ -1092,7 +1092,7 @@
   ],
   "fc3c749f-a580-55da-838c-4ebc1aa9e470": [
    "HORIZONTAL",
-   "HORIZONTAL LINES Writing",
+   "HORIZONTAL LINES Writing horizontal lines ——— ——— ———",
    119,
    7
   ],
@@ -1188,7 +1188,7 @@
   ],
   "3656e133-29c0-5f0f-ac2d-c0fe5ca09ae7": [
    "REVISION OF",
-   "REVISION OF SECOND TERM",
+   "REVISION OF SECOND TERM WORK",
    126,
    11
   ],
@@ -1548,7 +1548,7 @@
   ],
   "752fe0d1-5995-5f90-bae8-1cf5396eb5e5": [
    "REVISION OF",
-   "REVISION OF THIRD TERM &",
+   "REVISION OF THIRD TERM & YEAR'S WORK Numbers 0-50 and all concepts",
    213,
    11
   ],
@@ -1902,7 +1902,7 @@
   ],
   "47feecc5-8235-537f-8874-6010ae4b84d6": [
    "WRITING AND SPEECH:",
-   "WRITING AND SPEECH: DOMESTIC ANIMALS. OBJECTS IN THE HOME",
+   "WRITING AND SPEECH: DOMESTIC ANIMALS. OBJECTS IN THE HOME AND SCHOOL. MAKING PATTERNS",
    311,
    10
   ],
@@ -4062,7 +4062,7 @@
   ],
   "59daf6c9-a3ab-57bc-a8b9-dd2b672bfe9c": [
    "HARMFUL",
-   "HARMFUL TRADITIONAL",
+   "HARMFUL TRADITIONAL PRACTICES",
    518,
    10
   ],
@@ -4332,7 +4332,7 @@
   ],
   "698cdc09-4ca5-576f-8913-d9a1ae402063": [
    "COOPERATION IN THE",
-   "COOPERATION IN THE COMMUNITY & IMPORTANCE OF",
+   "COOPERATION IN THE COMMUNITY & IMPORTANCE OF COOPERATION",
    543,
    10
   ],
@@ -4836,7 +4836,7 @@
   ],
   "056d7733-d582-5ab1-b7b3-0f8d21aa7b85": [
    "LITTLE FISHES IN A",
-   "LITTLE FISHES IN A BROOK & ONE TWO",
+   "LITTLE FISHES IN A BROOK & ONE TWO BUCKLE MY SHOE",
    588,
    9
   ],
@@ -9936,7 +9936,7 @@
   ],
   "58452821-61e2-5740-b8e3-a52ac508c915": [
    "Listening & Speaking:",
-   "Listening & Speaking: Intonation Practice Using Dialogues (National Values",
+   "Listening & Speaking: Intonation Practice Using Dialogues (National Values - Honesty) & Guided Speech Making",
    899,
    3
   ],
@@ -11056,12 +11056,6 @@
    947,
    8
   ],
-  "7cc6e8d1-c7f0-5924-8eb0-bb119ce38593": [
-   "Preparing for Digital Future",
-   "Preparing for Digital Future (",
-   947,
-   10
-  ],
   "4d60b859-1978-507c-a063-cc5ceeb0310f": [
    "Advanced Soil",
    "Advanced Soil Management",
@@ -11355,6 +11349,301 @@
    "Révision Complète et Préparation au Collège",
    957,
    10
+  ],
+  "5547e8a1-30d1-51ec-90a5-5f8eb287f660": [
+   "Care of the Skin II",
+   "Care of the Skin II - Applying Body Cream",
+   10,
+   3
+  ],
+  "0ec60b43-afe3-53f4-810a-7f688b04d7db": [
+   "Care of the Skin III",
+   "Care of the Skin III - Materials Used",
+   11,
+   4
+  ],
+  "5cdfd942-475e-5359-a3f6-6cae51bd0658": [
+   "Care of the Mouth",
+   "Care of the Mouth and Teeth I - Introduction",
+   11,
+   7
+  ],
+  "b93b4090-e95b-5d92-b1f2-40c259e8559c": [
+   "MIDTERM",
+   "MIDTERM BREAK",
+   16,
+   6
+  ],
+  "7a6a93ea-a6e9-5dfe-926a-356c961e7d47": [
+   "Dirty Environment",
+   "Dirty Environment - Things Found",
+   17,
+   9
+  ],
+  "5f91891e-9e86-5adf-af59-7d335ee96c16": [
+   "Dirty Environment",
+   "Dirty Environment - How to Make it Clean",
+   18,
+   10
+  ],
+  "e52a4b96-1804-5773-b311-f959d791a550": [
+   "Good Health -",
+   "Good Health - Good Food",
+   22,
+   9
+  ],
+  "2e1609bf-29de-5db6-9833-e49c6882c639": [
+   "Tracing Letters -",
+   "Tracing Letters - it, in, is (Practice)",
+   34,
+   3
+  ],
+  "b25d47ac-cc2e-5563-8af1-0b2c00a80475": [
+   "Two-Letter Words",
+   "Two-Letter Words - at, an, am, as (Introduction)",
+   35,
+   4
+  ],
+  "1b9a19b2-84b4-5305-acdb-3e9303fda86d": [
+   "Two-Letter Words",
+   "Two-Letter Words - at, an, am, as (Practice)",
+   35,
+   7
+  ],
+  "c8c9ecaf-336a-5149-98c8-501336e1d439": [
+   "Two-Letter Words",
+   "Two-Letter Words - on, ox, of, or (Introduction and Practice)",
+   36,
+   8
+  ],
+  "c82b4322-0aa8-57e8-a69a-88b91673311a": [
+   "Two-Letter Words",
+   "Two-Letter Words - lo, no, go, so (Introduction and Practice)",
+   36,
+   9
+  ],
+  "13cd1af9-2a29-5c1a-bd21-c97656548c80": [
+   "Two-Letter Words",
+   "Two-Letter Words - he, me, we, be (Introduction and Practice)",
+   37,
+   10
+  ],
+  "40e198f9-1caa-5578-b661-e6deae1258ad": [
+   "MIDTERM",
+   "MIDTERM BREAK",
+   64,
+   6
+  ],
+  "85e2dd0a-bfbd-5059-a2e5-9e723c3df36a": [
+   "GRACE AND",
+   "GRACE AND COURTESY - \"EXCUSE ME\"",
+   85,
+   8
+  ],
+  "3e4733e4-9d40-5c0a-9c91-74d6e5751217": [
+   "MIDTERM",
+   "MIDTERM EXAMINATION",
+   95,
+   5
+  ],
+  "1e03048e-7019-5b24-8796-d127a3685cb9": [
+   "LINES IN DOUBLE",
+   "LINES IN DOUBLE FORMATION (Vertical) ║ ║ ║ ║ ║ ║ ║ ║",
+   123,
+   3
+  ],
+  "766bae9e-52cd-5c17-839b-3e429fde36a5": [
+   "CLOSING & END",
+   "CLOSING & END OF TERM ACTIVITIES",
+   164,
+   13
+  ],
+  "99011220-f56a-511d-ba82-00a5866abf46": [
+   "CLOSING & END OF",
+   "CLOSING & END OF TERM ACTIVITIES",
+   290,
+   13
+  ],
+  "fe54ffbc-b07f-57e9-90aa-d28346261ace": [
+   "CLOSING & END OF TERM",
+   "CLOSING & END OF TERM ACTIVITIES",
+   315,
+   13
+  ],
+  "dbd82b82-a5d5-5073-9096-36f76f5c9241": [
+   "MID-TERM",
+   "MID-TERM ASSESSMENT/TEST",
+   317,
+   5
+  ],
+  "9f91a1a1-d8aa-5e44-9901-89ceee703714": [
+   "NUMBERS 1-100",
+   "NUMBERS 1-100 (COMPREHENSIVE - PART 2)",
+   339,
+   4
+  ],
+  "2123c256-f2b4-56be-b751-c373ea2ab169": [
+   "CLOSING & END OF TERM",
+   "CLOSING & END OF TERM ACTIVITIES",
+   351,
+   13
+  ],
+  "be7102db-f273-565a-a7e0-b136a1ea2c44": [
+   "SHOWING LOVE AND CARE TO",
+   "SHOWING LOVE AND CARE TO OTHERS",
+   429,
+   10
+  ],
+  "bb28fcfc-2dcc-5af8-acd0-df59f24630e5": [
+   "REVISION OF SECOND TERM",
+   "REVISION OF SECOND TERM WORK",
+   436,
+   11
+  ],
+  "a547bbe0-d51e-548d-8969-3b9caa3763f1": [
+   "REVISION OF FIRST",
+   "REVISION OF FIRST TERM WORK",
+   504,
+   11
+  ],
+  "48fa23a0-2c2d-52be-8584-f8812f8dc96e": [
+   "END OF YEAR",
+   "END OF YEAR EXAMINATION",
+   514,
+   12
+  ],
+  "01d6e69e-9790-58ef-be8a-685909cd3efb": [
+   "END OF YEAR",
+   "END OF YEAR EXAMINATION",
+   561,
+   12
+  ],
+  "b3c45b6d-e622-5215-b7cd-2de553f2b559": [
+   "PROPER WAY TO",
+   "PROPER WAY TO SNEEZE, YAWN AND COUGH",
+   576,
+   9
+  ],
+  "2b40eb6b-ec92-5518-8513-f63fbc76056f": [
+   "ETIQUETTE:",
+   "ETIQUETTE: MINDING YOUR DRESSING",
+   583,
+   3
+  ],
+  "940df35e-9c3f-5ecb-a5e1-33955f7b4635": [
+   "LOOK AND COPY: 1-20",
+   "LOOK AND COPY: 1-20 (NUMBERS REVIEW)",
+   603,
+   9
+  ],
+  "a79d68f9-2516-53ad-847b-59da781f2988": [
+   "Exploring Other Parts of the",
+   "Exploring Other Parts of the Surroundings: Water",
+   625,
+   7
+  ],
+  "49a94d12-0c11-5383-8bee-5cd0d7462240": [
+   "Aquatics: Swimming",
+   "Aquatics: Swimming (Introduction to Water)",
+   634,
+   7
+  ],
+  "bf43de72-44e3-582f-b3ff-f36111a6f8e3": [
+   "Forms of Energy: Sound (Part",
+   "Forms of Energy: Sound (Part 4) - Musical Instruments and Sound Safety",
+   687,
+   10
+  ],
+  "29025d93-522b-5c42-8633-f8cd227c14c7": [
+   "Swimming: Swimming",
+   "Swimming: Swimming Safety Review and Fun (Part 4)",
+   692,
+   4
+  ],
+  "90438f38-cf4c-5e47-8e52-bcf4758dd014": [
+   "Jesus' Power Over Death",
+   "Jesus' Power Over Death (Part 2): Jesus Raises Lazarus",
+   702,
+   9
+  ],
+  "e6866536-c80e-53cb-b3e9-c753229e7c4f": [
+   "Deliverance from Egypt",
+   "Deliverance from Egypt (Part 1): The Israelites in Egypt",
+   704,
+   4
+  ],
+  "41a6fef1-a63e-5399-8298-08f84960c766": [
+   "Entry into the Promised",
+   "Entry into the Promised Land (Part 1): Journey to Canaan",
+   705,
+   9
+  ],
+  "732ffb96-c307-5d3b-9c58-2ca11a755a1f": [
+   "Forms of Energy",
+   "Forms of Energy - Light I",
+   751,
+   10
+  ],
+  "27d21b83-e4f4-56f3-9749-d2b82e7941df": [
+   "Prendre congé (Taking Leave)",
+   "Prendre congé (Taking Leave) - Part 1",
+   836,
+   8
+  ],
+  "775ae4eb-4d02-5e0f-843b-ad31e23e4dba": [
+   "Prendre congé (Taking Leave)",
+   "Prendre congé (Taking Leave) - Part 2",
+   836,
+   9
+  ],
+  "86b6d533-b529-54bb-b39e-e3fbd66c6157": [
+   "Acting, Impersonation, and",
+   "Acting, Impersonation, and Role Play II & Developing Character",
+   879,
+   11
+  ],
+  "fe0f19f8-1d5b-58e8-ba4b-6ee408e787f8": [
+   "Writing: Writing Paragraphs",
+   "Writing: Writing Paragraphs - Introductory, Middle and Concluding",
+   895,
+   2
+  ],
+  "06772353-f89b-55b3-b9a0-19c7d6838d18": [
+   "Listening & Speaking: Aural",
+   "Listening & Speaking: Aural Discrimination of Vowels, Consonants and Diphthongs",
+   895,
+   9
+  ],
+  "4709fd98-a683-5efb-a6f5-34960faebadd": [
+   "Reading: Comprehension III",
+   "Reading: Comprehension III - Author's Tone, Mood, and Point of View",
+   899,
+   1
+  ],
+  "b4f72216-49d7-568c-a459-8c508eb4ffe5": [
+   "Reading: Comprehension IV",
+   "Reading: Comprehension IV - Fact vs Opinion, Cause and Effect",
+   899,
+   7
+  ],
+  "b596f578-b162-58ed-8f38-36c5f57b6e37": [
+   "Reading: Comprehension V",
+   "Reading: Comprehension V - Text Structure and Organization & Concepts of Print II",
+   900,
+   9
+  ],
+  "75cf7972-4fdf-5ade-b2df-65d2e61c2703": [
+   "Reading: Comprehension VI",
+   "Reading: Comprehension VI - Critical Reading and Evaluation & Vocabulary III-V Integration",
+   900,
+   10
+  ],
+  "8f0b6181-73ed-5080-bc2a-7a2639873704": [
+   "Communication",
+   "Communication Avancée et Expression Orale",
+   956,
+   9
   ]
- }
+ },
+ "crossPageAndHeadingAdjustments": 77
 }
