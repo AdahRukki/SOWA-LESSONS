@@ -8,7 +8,7 @@ Set DATABASE_URL, STUDIO_ORIGIN (exact HTTPS origin), PORT (default 3103) in a p
 ## Administrator provisioning
 Load the private staging environment in the shell. Use a separate checkout and HTTPS staging origin, not the production directory.
 ```bash
-read -rs -p 'Administrator password (16+ characters): ' ADMIN_PASSWORD
+read -rs -p 'Administrator password (8+ characters): ' ADMIN_PASSWORD
 echo
 printf '%s' "$ADMIN_PASSWORD" | node server/create-admin.mjs admin
 unset ADMIN_PASSWORD

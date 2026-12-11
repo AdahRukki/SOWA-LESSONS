@@ -9,7 +9,7 @@ export async function initAuth(pool){
 }
 export async function createAdmin(pool,username,password,role='admin'){
  if(!['admin','editor','teacher'].includes(role))throw Error('Invalid role');
- if(!/^[a-zA-Z0-9_-]{3,64}$/.test(username)||password.length<16||password.length>256)throw Error('Invalid username or password length');
+ if(!/^[a-zA-Z0-9_-]{3,64}$/.test(username)||password.length<8||password.length>256)throw Error('Invalid username or password length');
  const salt=randomBytes(32).toString('hex');
  await pool.query('INSERT INTO studio_users(username,password_hash,salt,role) VALUES($1,$2,$3,$4)',[username,hash(password,salt),salt,role]);
 }
@@ -51,7 +51,7 @@ export function installAuth(app,pool,origin){
  });
  app.post('/api/users',async(req,res)=>{
   const {username,password,role='teacher'}=req.body??{};
-  if(!['admin','editor','teacher'].includes(role)||typeof username!=='string'||typeof password!=='string'||! /^[a-zA-Z0-9_-]{3,64}$/.test(username)||password.length<16||password.length>256)return res.sendStatus(400);
+  if(!['admin','editor','teacher'].includes(role)||typeof username!=='string'||typeof password!=='string'||! /^[a-zA-Z0-9_-]{3,64}$/.test(username)||password.length<8||password.length>256)return res.sendStatus(400);
   try{await createAdmin(pool,username,password,role);res.status(201).json({username,role})}catch(e){if(e.code==='23505')return res.sendStatus(409);throw e}
  });
  app.patch('/api/users/:username',async(req,res)=>{
@@ -62,7 +62,7 @@ export function installAuth(app,pool,origin){
   if(!active)await pool.query('DELETE FROM studio_sessions WHERE username=$1',[req.params.username]);
   res.sendStatus(204);
  });
- const validPassword=p=>typeof p==='string'&&p.length>=16&&p.length<=256;
+ const validPassword=p=>typeof p==='string'&&p.length>=8&&p.length<=256;
  async function replacePassword(username,password,expected=null){
   const salt=randomBytes(32).toString('hex');
   const result=await pool.query('WITH changed AS (UPDATE studio_users SET password_hash=$2,salt=$3 WHERE username=$1 AND ($4::text IS NULL OR password_hash=$4) RETURNING username), revoked AS (DELETE FROM studio_sessions WHERE username IN (SELECT username FROM changed)) SELECT username FROM changed',[username,hash(password,salt),salt,expected]);
