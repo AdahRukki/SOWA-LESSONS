@@ -45,7 +45,7 @@ export function mergeCurriculum(current:AcademicLibrary,incoming:AcademicLibrary
   if(!subjectId||!sessions.some(x=>x.id===s.sessionId))continue;
   const key=[s.sessionId,s.classId,subjectId,s.term].join('|');
   if(schemeKeys.has(key))continue; // Always preserve an existing user's version.
-  schemes.push({...s,subjectId,status:'draft'});
+  schemes.push({...s,subjectId,status:'approved',approvedAt:s.approvedAt??new Date().toISOString()});
   schemeKeys.add(key);
  }
  return {library:{version:1,sessions,subjects,schemes,classes},added:{sessions:sessions.length-current.sessions.length,subjects:subjects.length-current.subjects.length,schemes:schemes.length-current.schemes.length}};
