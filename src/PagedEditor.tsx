@@ -12,6 +12,8 @@ import {useImageDrop} from './useImageDrop';
 import './imageDrop.css';
 import {chooseTopicHeadings,topicAtPosition,topicOnPage,type TopicHeading,type PageTopic} from './lessonNavigation';
 import './lessonNavigation.css';
+import {useMobileEditor} from './useMobileEditor';
+import './mobileEditor.css';
 
 type Props = {
   editor: Editor | null; settings: PageSettings; title: string; context: string; documentKey: string;
@@ -48,7 +50,9 @@ export default function PagedEditor({editor,settings,title,context,documentKey,e
   const [visible,setVisible]=useState<Set<number>>(()=>new Set([0]));
   const [revision,setRevision]=useState(0),[width,setWidth]=useState(0),[zoom,setZoom]=useState('fit');
   const [words,setWords]=useState(0),[highlights,setHighlights]=useState<Highlight[]>([]);
-  const [continuous,setContinuous]=useState(false);
+  const mobile=useMobileEditor();
+  const [continuous,setContinuous]=useState(()=>window.matchMedia('(max-width: 700px)').matches);
+  const [showTopics,setShowTopics]=useState(false);
   const dock=useRef<HTMLElement>(null),weekRequest=useRef(false);
   const [switchingWeek,setSwitchingWeek]=useState(false),[topics,setTopics]=useState<PageTopic[]>([]);
   const [caretTopic,setCaretTopic]=useState(-1),[caretPage,setCaretPage]=useState(0);
@@ -296,7 +300,7 @@ export default function PagedEditor({editor,settings,title,context,documentKey,e
     requestAnimationFrame(()=>{if(editor&&!editor.isDestroyed)editor.view.focus()});
   }
 
-  return <div className="paged-workbench">
+  return <div className={'paged-workbench'+(mobile.keyboard?' mobile-keyboard-open':'')}>
     {weekIndex>=0&&weeks&&<nav ref={dock} className="lesson-breadcrumb-dock" aria-label="Lesson breadcrumb">
       <div className="lesson-breadcrumb-path">
         <span title={context}>{context}</span><span aria-hidden="true">›</span>
@@ -304,13 +308,14 @@ export default function PagedEditor({editor,settings,title,context,documentKey,e
         <span title={topics[currentTopic]?.label??weeks[weekIndex].title}>{topics[currentTopic]?.label??weeks[weekIndex].title}</span>
         {!continuous&&<small>Page {viewed+1}/{total}</small>}
       </div>
-      <div className="lesson-breadcrumb-actions">
+      <div className={'lesson-breadcrumb-actions'+(showTopics?' mobile-topics-open':'')}>
         <div className="lesson-nav-group" role="group" aria-label="Week navigation">
           <button type="button" aria-label="Previous lesson week" disabled={weekLocked||weekIndex===0||!onSelectWeek} onClick={()=>void navigateWeek(weeks[weekIndex-1]?.id)}><ChevronLeft size={15}/> <span>Week</span></button>
           <select aria-label="Jump to lesson week" value={currentWeekId} disabled={weekLocked||!onSelectWeek} onChange={e=>void navigateWeek(e.target.value)}>{weeks.map((w,i)=><option key={w.id} value={w.id}>Week {i+1} — {w.title}</option>)}</select>
           <button type="button" aria-label="Next lesson week" disabled={weekLocked||weekIndex>=weeks.length-1||!onSelectWeek} onClick={()=>void navigateWeek(weeks[weekIndex+1]?.id)}><span>Week</span> <ChevronRight size={15}/></button>
         </div>
-        <div className="lesson-nav-group" role="group" aria-label="Topic navigation">
+        <button type="button" className="mobile-topic-toggle" aria-expanded={showTopics} onClick={()=>setShowTopics(v=>!v)}>{showTopics?'Hide topics':'Topics'}</button>
+        <div className="lesson-nav-group lesson-topic-group" role="group" aria-label="Topic navigation">
           <button type="button" aria-label="Previous lesson topic" disabled={currentTopic<=0} onClick={()=>navigateTopic(currentTopic-1)}><ChevronLeft size={15}/> <span>Topic</span></button>
           <select aria-label="Jump to lesson topic" disabled={!topics.length} value={topics[currentTopic]?String(currentTopic):''} onChange={e=>navigateTopic(Number(e.target.value))}>
             {!topics.length&&<option value="">No topic headings</option>}
@@ -371,11 +376,11 @@ export default function PagedEditor({editor,settings,title,context,documentKey,e
       <button type="button" title="Previous page" aria-label="Previous page" disabled={continuous||viewed===0} onClick={()=>go(viewed-1)}><ChevronLeft size={16}/></button>
       <output aria-label="Page count">{continuous?'Continuous view':'Page '+(viewed+1)+' of '+total}</output>
       <button type="button" title="Next page" aria-label="Next page" disabled={continuous||viewed>=total-1} onClick={()=>go(viewed+1)}><ChevronRight size={16}/></button>
-      <button type="button" aria-pressed={continuous} title="Switch between A4 pages and continuous editing" onClick={toggleContinuous}>{continuous?'A4 pages':'Continuous view'}</button>
+      <button type="button" aria-pressed={continuous} title="Switch between A4 pages and continuous editing" onClick={toggleContinuous}>{continuous?'A4 pages':mobile.narrow?'Edit full width':'Continuous view'}</button>
       {editor?.isEditable&&<button type="button" onClick={()=>editor.commands.focus('end',{scrollIntoView:true})} title="Place the cursor at the end of the lesson">Start typing</button>}
       <span className="sheet-words">{words.toLocaleString()} words</span><span className="paper-format">{settings.paper}</span>
       <select aria-label="Page zoom" value={zoom} disabled={continuous} onChange={e=>setZoom(e.target.value)}><option value="fit">Fit width</option>{[50,75,85,100,125,150,200].map(n=><option key={n} value={n}>{n}%</option>)}</select>
-      {onExpand&&<button type="button" aria-label={expanded?'Exit focus mode':'Focus mode'} title={expanded?'Exit focus mode':'Focus mode'} onClick={onExpand}>{expanded?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>}
+      {onExpand&&<button type="button" className="editor-focus-button" aria-label={expanded?'Exit focus mode':'Focus mode'} title={expanded?'Exit focus mode':'Focus mode'} onClick={onExpand}>{expanded?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>}
       {children}
     </div>
   </div>;

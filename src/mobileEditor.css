@@ -1,0 +1,46 @@
+.mobile-topic-toggle{display:none}
+@media screen and (max-width:700px){
+ .studio-document-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px;padding:6px}
+ .studio-document-head .doc-identity{min-width:0}
+ .studio-document-head .doc-identity :is(input,strong){font-size:16px;overflow-wrap:anywhere}
+ .studio-document-head .doc-save{grid-column:2;grid-row:2;justify-self:start}
+ .studio-document-head .desk-pdf{min-height:44px;max-width:100%;font-size:12px;padding:5px 7px}
+ .studio-document-head .desk-menu{justify-self:end}
+ .studio-document-head :is(button,summary){min-height:44px}
+ .desk-menu>div{max-width:calc(100vw - 18px)}
+ .staff-document .studio-document-head{grid-template-columns:minmax(0,1fr) auto}
+ .staff-document .studio-document-head .desk-pdf{grid-column:1 / -1;justify-self:end}
+ .editor-sticky-tools .desk-tools{overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap;gap:3px;padding:4px;scrollbar-width:thin;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
+ .editor-sticky-tools .desk-tools .tool{min-width:44px;min-height:44px;padding:5px 8px;justify-content:center;flex-shrink:0}
+ .editor-sticky-tools .desk-tools select{font-size:16px;min-height:44px;max-width:150px}
+ .editor-sticky-tools .desk-tools label{white-space:nowrap}
+ .editor-sticky-tools .rich-toolbar-panel{max-height:25dvh;overflow:auto;overscroll-behavior:contain;padding:5px}
+ .editor-sticky-tools .rich-toolbar-panel :is(button,input,select){min-height:44px;max-width:100%;font-size:16px}
+ .editor-sticky-tools .image-layout-controls{max-height:23dvh;overflow:auto;gap:6px;padding:6px}
+ .image-layout-controls label{min-width:0;flex:1 1 145px;flex-wrap:wrap}.image-layout-controls :is(input,select){min-width:0;max-width:100%;font-size:16px}
+ .lesson-breadcrumb-dock{padding:5px 6px;gap:4px}
+ .lesson-breadcrumb-path{font-size:11px;gap:4px}.lesson-breadcrumb-path span[title]{flex:1 1 0}
+ .lesson-breadcrumb-actions{gap:4px;align-items:center}
+ .lesson-breadcrumb-actions .lesson-nav-group{flex:1 1 0;min-width:0}
+ .lesson-breadcrumb-actions .lesson-topic-group{display:none;flex:1 0 100%}
+ .lesson-breadcrumb-actions.mobile-topics-open .lesson-topic-group{display:flex}
+ .lesson-nav-group button{min-height:44px;min-width:44px;padding:3px;justify-content:center}
+ .lesson-nav-group button span{display:none}
+ .lesson-nav-group select{min-height:44px;font-size:16px;max-width:100%}
+ .mobile-topic-toggle{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:4px 7px;border:1px solid #cbd9e1;background:#fff;border-radius:5px;color:#244457;font-size:12px;flex:0 0 auto}
+ .paper-viewport{padding:4px;overscroll-behavior-x:contain}
+ .sheet-stack.continuous-stack{padding:14px 12px;min-height:60dvh;box-shadow:none}
+ .continuous-live .sheet-flow{font-size:max(16px,var(--sheet-size));line-height:max(1.5,var(--sheet-leading))}
+ .continuous-live .sheet-flow .tiptap{min-height:45dvh;max-width:100%;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text;touch-action:pan-y}
+ .continuous-live .sheet-flow .sheet-title{font-size:1.25em}
+ .continuous-live .sheet-flow .tableWrapper{max-width:100%;overflow-x:auto;touch-action:pan-x pan-y}
+ .continuous-live .sheet-flow :is(img,figure){max-width:100%;height:auto}
+ .sheet-status{flex-wrap:nowrap;overflow-x:auto;gap:4px;padding:4px 5px max(4px,env(safe-area-inset-bottom));scrollbar-width:thin;overscroll-behavior-x:contain}
+ .sheet-status>*{flex-shrink:0}
+ .sheet-status :is(button,select){min-height:44px;min-width:44px;font-size:12px;white-space:nowrap}
+ .sheet-status select{font-size:16px}
+ .sheet-status .paper-format{display:none}.sheet-status .editor-focus-button{order:-1}
+ .mobile-keyboard-open .lesson-breadcrumb-dock{position:static}
+ .mobile-keyboard-open .sheet-status{position:static}
+ .staff-save{flex-wrap:wrap;gap:6px}.staff-save button{min-height:44px}
+}

@@ -698,3 +698,37 @@ test('admin breadcrumb jumps to a different week using existing save navigation'
  await editor(page).getByText('Cell walls').waitFor();
  assert.equal(writes.length,0);
 });
+
+test('phone editor starts full width, retains A4 preview and supports touch-size navigation',async t=>{
+ const {page,start,responder}=await setup(t,'editor');
+ await page.setViewportSize({width:360,height:800});
+ responder.documents.workspace={...workspace,projects:[{...project,weeks:[{...project.weeks[0],content:'<h2>Cells</h2><p>Mobile note</p><h2>Tissues</h2><p>Second topic</p>'},{id:'w2',title:'Organs',content:'<p>Next note</p>'}]}]};
+ await start();await staffOpen(page);await editor(page).waitFor();
+ assert.equal(await page.locator('.continuous-live').count(),1);
+ const sizing=await editor(page).evaluate(el=>({font:parseFloat(getComputedStyle(el).fontSize),width:el.getBoundingClientRect().width,viewport:innerWidth,overflow:document.documentElement.scrollWidth}));
+ assert.ok(sizing.font>=16);assert.ok(sizing.width>=sizing.viewport*.75);assert.ok(sizing.overflow<=sizing.viewport+2);
+ await button(page,'Topics').click();
+ await page.getByLabel('Jump to lesson topic').selectOption('1');
+ assert.equal(await page.getByLabel('Jump to lesson topic').inputValue(),'1');
+ const navButton=page.getByRole('button',{name:'Next lesson week',exact:true});
+ assert.ok((await navButton.boundingBox()).height>=44);
+ await editor(page).locator('p').first().click();
+ await page.keyboard.press('End');await page.keyboard.insertText(' edited');
+ assert.match(await editor(page).textContent(),/Mobile note edited/);
+ await button(page,'A4 pages').click();
+ await page.locator('.studio-sheet').first().waitFor();
+ await button(page,'Edit full width').click();await page.locator('.continuous-live').waitFor();
+ assert.match(await editor(page).textContent(),/Mobile note edited/);
+});
+test('phone class dashboard keeps tabs and class cards inside viewport',async t=>{
+ const {page,start}=await setup(t,'admin');
+ await page.setViewportSize({width:360,height:800});
+ await start();await page.locator('.academic-class-card').first().waitFor();
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+ const tabs=page.getByRole('navigation',{name:'Main navigation'});
+ for(const name of ['Classes & Subjects','Curriculum Import','Settings & Tools']){
+  const box=await button(tabs,name).boundingBox();assert.ok(box&&box.x>=0&&box.x+box.width<=360&&box.height>=44);
+ }
+ await button(await biologyCard(page),'Open lesson editor').click();await editor(page).waitFor();
+ assert.equal(await page.locator('.continuous-live').count(),1);
+});

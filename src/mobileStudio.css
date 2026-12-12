@@ -1,0 +1,38 @@
+/* Screen-only changes. Keep print and PDF formatting independent. */
+@media screen and (max-width:700px){
+ .academic-studio{padding:10px}
+ .academic-studio .studio-topbar{padding:11px;gap:8px}
+ .studio-logo{gap:8px;min-width:0}.studio-logo>div{min-width:0}
+ .studio-topbar-right{font-size:11px;gap:6px;flex-wrap:wrap}
+ .studio-main-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;white-space:normal;overflow:visible}
+ .studio-main-nav button{min-height:48px;padding:7px 3px;line-height:1.25;font-size:12px;overflow-wrap:anywhere}
+ .academic-studio .academic-intro{padding:15px 0 10px}
+ .academic-studio .class-group{padding:10px;margin:10px 0;min-width:0}
+ .academic-studio .class-card-grid{gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .academic-studio .academic-class-card{min-width:0;padding:12px;min-height:80px;gap:7px;overflow-wrap:anywhere}
+ .studio-subject-grid,.studio-tool-grid{grid-template-columns:minmax(0,1fr)}
+ .studio-subject-card{min-width:0;gap:10px;padding:12px}
+ .subject-card-manager .subject-card-actions{display:flex;flex-wrap:wrap;gap:6px}
+ .subject-card-manager .subject-card-actions button{min-height:44px;flex:1 1 112px;max-width:100%}
+ .subject-manager-toolbar{flex-wrap:wrap;gap:8px}
+ .subject-add>div{display:flex;flex-wrap:wrap;gap:6px}
+ .subject-add input{min-width:0;flex:1 1 140px}
+ .academic-studio :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea),.staff-library :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea){font-size:16px;min-width:0;max-width:100%;min-height:44px}
+ .academic-studio :is(.academic-back,.class-export-launch,.class-export-select button,.resume-lesson,.subject-manage-start,.subject-manage-done,.subject-add button){min-height:44px}
+ .studio-overview{gap:5px}.studio-overview>div{padding:9px;min-width:0;overflow-wrap:anywhere}.studio-overview strong{font-size:21px}.studio-overview span{font-size:11px}
+ .class-export-body{padding:10px}.class-export-fields,.class-export-subjects{grid-template-columns:minmax(0,1fr)}
+ .class-export-body fieldset{min-width:0}.class-export-subjects label{min-height:44px}
+ .staff-library{width:100%;max-width:100%;min-width:0;padding:8px}
+ .staff-pickers{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+ .staff-pickers label{display:grid;gap:4px;min-width:0}.staff-pickers :is(select,input){width:100%}
+ .staff-document,.document-desk{min-width:0;max-width:100%}
+ .shell.adaptive-editor .workspace{padding:4px;gap:6px}
+ .adaptive-editor>.sidebar{max-height:45dvh}.adaptive-editor .workspace>.outline{max-height:35dvh}
+ .adaptive-editor .sidebar button,.adaptive-editor .outline .week{min-height:44px}
+ .studio-account button,.studio-account summary{min-height:40px}
+ .adaptive-editor .writing-stage.writing-focus{padding:0 4px max(12px,env(safe-area-inset-bottom))}
+}
+@media screen and (max-width:350px){
+ .academic-studio .class-card-grid{grid-template-columns:minmax(0,1fr)}
+ .studio-overview{flex-wrap:wrap}.studio-overview>div{flex:1 1 85px}
+}

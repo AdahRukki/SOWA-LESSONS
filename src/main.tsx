@@ -9,6 +9,7 @@ import {WeekPdfButton} from './WeekPdfButton';
 import './editorDesk.css';
 import {BookOpen,Plus,Trash2,Download,ImagePlus,Save,Wifi,WifiOff,Table2,ArrowUp,ArrowDown,Undo2,Redo2,Maximize2,Minimize2} from 'lucide-react';
 import './style.css';
+import './mobileStudio.css';
 import TeacherGuide,{newPlan,type LessonPlan} from './TeacherGuide';
 import ChatGPTBridge from './ChatGPTBridge';
 import IllustrationLibrary,{type Illustration} from './IllustrationLibrary';
