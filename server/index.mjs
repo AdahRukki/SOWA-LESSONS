@@ -13,7 +13,8 @@ const app=express();
 app.disable('x-powered-by');
 // The backend binds only to loopback. Enable this only for a trusted local reverse proxy.
 if(process.env.TRUST_LOCAL_PROXY==='1')app.set('trust proxy','loopback');
-app.use(express.json({limit:'20mb'}));
+// Keep whole-document saves above the importer's 40 MiB document budget.
+app.use(express.json({limit:'48mb'}));
 await initAuth(pool);
 installAuth(app,pool,STUDIO_ORIGIN);
 await pool.query('CREATE TABLE IF NOT EXISTS studio_documents (key text PRIMARY KEY, value jsonb NOT NULL, revision integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now())');
