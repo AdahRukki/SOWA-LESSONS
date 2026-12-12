@@ -24,7 +24,7 @@ if(confirmed!==null&&(confirmed<1||confirmed>48))throw Error('Confirmed request 
 // Confirmed means the operator checked the running backend AND reverse proxy.
 // Never infer a running process's configuration from the on-disk file alone.
 const effective=sourceLimit===null?null:Math.min(sourceLimit,confirmed??20);
-const cap=effective===null?null:Math.max(0,Math.min(40,effective>=48?40:effective-1))*MiB;
+const cap=effective===null?null:Math.max(0,Math.min(44,effective>=48?44:effective-1))*MiB;
 const bytes=x=>Buffer.byteLength(JSON.stringify(x));
 const mib=n=>Number((n/MiB).toFixed(3));
 const norm=s=>String(s??'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim();
