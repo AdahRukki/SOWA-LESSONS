@@ -576,3 +576,52 @@ test('a failed first week leaves the other week titles available without reloadi
  assert.deepEqual(lessonUrls(urls),['/api/lessons/p','/api/lessons/p/weeks/w','/api/lessons/p/weeks/w2']);
  assert.equal(writes.length,0);
 });
+
+test('empty lesson accepts typing from a blank page click',async t=>{
+ const {page,start,responder}=await setup(t,'editor');
+ responder.documents.workspace={...workspace,projects:[{...project,weeks:[{...project.weeks[0],content:'<p></p>'}]}]};
+ await page.setViewportSize({width:1280,height:1200});
+ await start();await staffOpen(page);await editor(page).waitFor();
+ const rect=await page.locator('.live-sheet').boundingBox();assert.ok(rect);
+ await page.mouse.click(rect.x+rect.width*.5,rect.y+rect.height*.5);
+ await page.waitForFunction(()=>document.activeElement?.matches('.live-sheet .ProseMirror[contenteditable="true"]'));
+ await page.keyboard.type('Cursor works');
+ assert.match(await editor(page).textContent(),/Cursor works/);
+ await button(page,'Start typing').click();
+ await page.waitForFunction(()=>document.activeElement?.matches('.live-sheet .ProseMirror[contenteditable="true"]'));
+ await page.keyboard.type(' again');
+ assert.equal(await editor(page).textContent(),'Cursor works again');
+});
+test('multi-page lesson supports selection, clipboard, cut, undo and continuous editing',async t=>{
+ const {page,start,responder}=await setup(t,'editor');
+ const content=Array.from({length:120},(_,i)=>'<p>Lesson paragraph '+String(i).padStart(3,'0')+' with enough content to fill several A4 pages.</p>').join('');
+ responder.documents.workspace={...workspace,projects:[{...project,weeks:[{...project.weeks[0],content}]}]};
+ await page.setViewportSize({width:1440,height:1700});
+ await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin});
+ await start();await staffOpen(page);await editor(page).waitFor();
+ await page.waitForFunction(()=>document.querySelectorAll('.studio-sheet').length>=2);
+ await page.getByLabel('Page zoom').selectOption('50');
+ const points=await page.evaluate(()=>{
+   const sheets=[...document.querySelectorAll('.studio-sheet')],ed=document.querySelector('.live-sheet .ProseMirror'),flow=document.querySelector('.live-sheet .sheet-flow');
+   const bounds=flow.getBoundingClientRect(),stride=sheets[0].getBoundingClientRect().width+24*.5,points=[];
+   for(const p of ed.querySelectorAll('p')){
+    if(!p.firstChild)continue;
+    const r=document.createRange();r.setStart(p.firstChild,0);r.setEnd(p.firstChild,1);
+    const rect=r.getBoundingClientRect(),col=Math.round((rect.left-bounds.left)/stride);
+    if(col<0||col>1||points[col])continue;
+    points[col]={x:rect.left-col*stride+.25,y:rect.top+sheets[col].getBoundingClientRect().top-sheets[0].getBoundingClientRect().top+rect.height/2};
+   }
+   return points;
+ });
+ assert.ok(points[0]&&points[1]);
+ await page.mouse.move(points[0].x,points[0].y);await page.mouse.down();
+ await page.mouse.move(points[1].x,points[1].y,{steps:24});await page.mouse.up();
+ await page.waitForFunction(()=>document.querySelectorAll('.cross-page-highlight').length>0);
+ const selected=await page.evaluate(()=>getSelection()?.toString()??'');assert.match(selected,/Lesson paragraph 000/);assert.ok(selected.length>100);
+ await page.keyboard.press('Control+c');assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/Lesson paragraph 000/);
+ await page.keyboard.press('Control+x');assert.doesNotMatch(await editor(page).textContent(),/Lesson paragraph 000/);
+ await page.keyboard.press('Control+z');assert.match(await editor(page).textContent(),/Lesson paragraph 000/);
+ await button(page,'Continuous view').click();await editor(page).click();await page.keyboard.press('Control+a');await page.keyboard.press('Control+c');
+ const all=await page.evaluate(()=>navigator.clipboard.readText());assert.match(all,/Lesson paragraph 000/);assert.match(all,/Lesson paragraph 119/);
+ await button(page,'A4 pages').click();await page.waitForFunction(()=>document.querySelectorAll('.studio-sheet').length>=2);
+});

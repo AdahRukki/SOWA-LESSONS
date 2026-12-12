@@ -1,0 +1,4 @@
+.sheet-window.live-sheet {z-index:2;cursor:text}
+.live-sheet .ProseMirror[contenteditable="true"] {caret-color:#172b3c;cursor:text}
+.live-sheet .ProseMirror[contenteditable="true"] > p:only-child {min-height:1.3em}
+.live-sheet .ProseMirror[contenteditable="false"] {cursor:default}

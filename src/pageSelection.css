@@ -1,0 +1,6 @@
+.cross-page-highlight{position:absolute;background:rgba(44,117,219,.24);pointer-events:none;z-index:1;mix-blend-mode:multiply}
+.continuous-scale{height:auto;min-height:0}
+.sheet-stack.continuous-stack{position:relative;box-sizing:border-box;background:white;box-shadow:0 1px 5px #24415a32;padding:var(--sheet-margin);min-height:var(--sheet-height)}
+.sheet-window.continuous-live{position:relative;top:auto;left:auto;width:100%;height:auto;overflow:visible}
+.continuous-live .sheet-flow{width:100%;height:auto;column-width:auto;column-count:1;column-fill:balance;column-gap:0;transform:none!important}
+.continuous-live .sheet-flow [data-page-break],.continuous-live .sheet-flow .manual-page-break{display:block;height:0;border-top:1px dashed #a8b6c2;margin:1em 0;break-after:auto}
