@@ -625,3 +625,34 @@ test('multi-page lesson supports selection, clipboard, cut, undo and continuous 
  const all=await page.evaluate(()=>navigator.clipboard.readText());assert.match(all,/Lesson paragraph 000/);assert.match(all,/Lesson paragraph 119/);
  await button(page,'A4 pages').click();await page.waitForFunction(()=>document.querySelectorAll('.studio-sheet').length>=2);
 });
+
+test('file drop inserts an image into the lesson and undo removes it',async t=>{
+ const {page,start}=await setup(t,'editor');
+ await start();await staffOpen(page);await editor(page).waitFor();
+ const bounds=await editor(page).boundingBox();assert.ok(bounds);
+ const transfer=await page.evaluateHandle(()=>{
+  const d=new DataTransfer();const bytes=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aC1sAAAAASUVORK5CYII='),c=>c.charCodeAt(0));
+  d.items.add(new File([bytes],'diagram.png',{type:'image/png'}));return d;
+ });
+ await page.locator('.paper-viewport').dispatchEvent('drop',{dataTransfer:transfer,clientX:bounds.x+5,clientY:bounds.y+5});
+ await editor(page).locator('img[alt="diagram.png"]').waitFor();
+ await waitForText(page,'Image added.');
+ await page.keyboard.press('Control+z');assert.equal(await editor(page).locator('img[alt="diagram.png"]').count(),0);
+ await transfer.dispose();
+});
+test('existing image can move between paragraphs without duplication',async t=>{
+ const {page,start,responder}=await setup(t,'editor');
+ const img='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aC1sAAAAASUVORK5CYII=';
+ responder.documents.workspace={...workspace,projects:[{...project,weeks:[{...project.weeks[0],content:'<p>First paragraph</p><img src="'+img+'" alt="Move me" data-width="20"><p>Last paragraph</p>'}]}]};
+ await start();await staffOpen(page);await editor(page).waitFor();
+ await button(page,'Continuous view').click();
+ const source=editor(page).locator('img[alt="Move me"]'),target=editor(page).locator('p').last();
+ await source.waitFor();const box=await target.boundingBox();assert.ok(box);
+ const transfer=await page.evaluateHandle(()=>new DataTransfer());
+ await source.dispatchEvent('dragstart',{dataTransfer:transfer});
+ await target.dispatchEvent('drop',{dataTransfer:transfer,clientX:box.x+box.width-1,clientY:box.y+box.height-1});
+ await waitForText(page,'Image moved.');
+ assert.equal(await source.count(),1);
+ await page.keyboard.press('Control+z');assert.equal(await source.count(),1);
+ await transfer.dispose();
+});

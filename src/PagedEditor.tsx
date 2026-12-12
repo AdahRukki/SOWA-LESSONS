@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useLayoutEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import {useCallback,useEffect,useLayoutEffect,useRef,useState,type CSSProperties,type ReactNode,type DragEvent} from 'react';
 import {flushSync} from 'react-dom';
 import {EditorContent,type Editor} from '@tiptap/react';
 import {ChevronLeft,ChevronRight,Maximize2,Minimize2} from 'lucide-react';
@@ -8,6 +8,8 @@ import {sheetAt,insideSheet,pageHighlights,type Highlight} from './pageSelection
 import './lessonPaper.css';
 import './cursorFocus.css';
 import './pageSelection.css';
+import {useImageDrop} from './useImageDrop';
+import './imageDrop.css';
 
 type Props = {
   editor: Editor | null; settings: PageSettings; title: string; context: string; documentKey: string;
@@ -142,6 +144,17 @@ export default function PagedEditor({editor,settings,title,context,documentKey,e
     return editor.view.posAtCoords(insideSheet(x,y,bounds))?.pos;
   },[editor]);
 
+  const dropPosition=useCallback((clientX:number,clientY:number)=>{
+    if(!editor||editor.isDestroyed||!flow.current||!sheets.current)return undefined;
+    if(continuous)return editor.view.posAtCoords({left:clientX,top:clientY})?.pos??editor.state.doc.content.size;
+    const page=sheetAt(clientY,sheets.current.getBoundingClientRect().top,pitch,scale,total);
+    return positionOnSheet(page,clientX,clientY)??(page===total-1?editor.state.doc.content.size:undefined);
+  },[editor,continuous,pitch,scale,total,positionOnSheet]);
+  const imageDrop=useImageDrop(editor,documentKey,dropPosition);
+  function handleDragOver(event:DragEvent<HTMLDivElement>){
+    if(imageDrop.onDragOver(event))gesture.current=null;
+  }
+
   function focusPageBlank(page:number,clientX:number,clientY:number,extend=false) {
     if(!editor||editor.isDestroyed||!editor.isEditable||!flow.current)return;
     const anchor=editor.state.selection.anchor;
@@ -214,7 +227,10 @@ export default function PagedEditor({editor,settings,title,context,documentKey,e
   }
 
   return <div className="paged-workbench">
-    <div className="paper-viewport" ref={frame} onErrorCapture={e=>{
+    <div className={'paper-viewport'+(imageDrop.over?' image-drop-active':'')} ref={frame}
+      onDragStartCapture={imageDrop.onDragStart} onDragOverCapture={handleDragOver}
+      onDropCapture={imageDrop.onDrop} onDragEndCapture={imageDrop.onDragEnd}
+      onDragLeave={imageDrop.onDragLeave} onErrorCapture={e=>{
       const image=e.target;
       if(image instanceof HTMLImageElement){
         image.alt=image.alt?'Image unavailable · '+image.alt:'Image unavailable';
@@ -251,6 +267,7 @@ export default function PagedEditor({editor,settings,title,context,documentKey,e
         </div>
       </div>
     </div>
+    {imageDrop.notice&&<div className="image-drop-notice" role="status">{imageDrop.notice}<button type="button" aria-label="Dismiss image message" onClick={imageDrop.dismiss}>×</button></div>}
     <div className="sheet-status" aria-label="Document view">
       <button type="button" title="Previous page" aria-label="Previous page" disabled={continuous||viewed===0} onClick={()=>go(viewed-1)}><ChevronLeft size={16}/></button>
       <output aria-label="Page count">{continuous?'Continuous view':'Page '+(viewed+1)+' of '+total}</output>

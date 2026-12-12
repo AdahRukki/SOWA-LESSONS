@@ -1,0 +1,5 @@
+.paper-viewport.image-drop-active{outline:2px dashed #1677ac;outline-offset:-4px;background:#dcecf6}
+.live-sheet .ProseMirror[contenteditable="true"] :is(img,figure[data-sowa-figure]){cursor:grab}
+.live-sheet .ProseMirror[contenteditable="true"] :is(img,figure[data-sowa-figure]):active{cursor:grabbing}
+.image-drop-notice{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#fff;color:#244457;border:1px solid #cbd9e1;font-size:13px}
+.image-drop-notice button{background:transparent;border:0;font-size:18px;color:inherit}
