@@ -1,0 +1,77 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import {readFile} from 'node:fs/promises';
+
+const seed=JSON.parse(await readFile('dist/curriculum/initial-library.json','utf8'));
+const {outputFiles}=await build({
+ stdin:{contents:`
+  export * from './src/offlineStorage.ts';
+  export * from './src/academicStorage.ts';
+  export * from './src/studioApi.ts';
+ `,resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false,
+ define:{'import.meta.env.BASE_URL':'"/"'}
+});
+const api=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
+const reply=(value,revision=1)=>Response.json({value,revision});
+const week={id:'w',title:'Cells',content:'lesson'};
+const p={id:'p',name:'Biology',weeks:[week]};
+const workspace={selected:'p',projects:[p]};
+test('missing, broken and duplicate curricula cannot set or advance a save revision',async t=>{
+ const response=t.mock.method(globalThis,'fetch',async()=>reply(null,0));
+ await assert.rejects(api.readAcademicLibrary(),{kind:'missing'});
+ await assert.rejects(api.writeAcademicLibrary(seed),/Read server data/);
+ response.mock.mockImplementation(async()=>reply(seed,7));
+ await api.readAcademicLibrary();
+ for(const value of [{}, {...seed,schemes:[seed.schemes[0],seed.schemes[0]]},{...seed,schemes:[null]}]){
+  response.mock.mockImplementation(async()=>reply(value,8));
+  await assert.rejects(api.readAcademicLibrary(),{kind:'invalid'});
+ }
+ let sent;
+ response.mock.mockImplementation(async(url,options)=>{sent=JSON.parse(options.body);return Response.json({revision:8})});
+ await api.writeAcademicLibrary(seed);
+ assert.equal(sent.revision,7);
+});
+test('cancelling an older read prevents stale response and baseline replacement',async t=>{
+ let unlock;
+ const controller=new AbortController();
+ const slow=new Promise(resolve=>{unlock=resolve});
+ const fetch=t.mock.method(globalThis,'fetch',async()=>slow);
+ const old=api.readOffline(controller.signal);
+ controller.abort();
+ fetch.mock.mockImplementation(async()=>reply(workspace,5));
+ const loaded=await api.readOffline();
+ unlock(reply(null,0));
+ await assert.rejects(old,{name:'AbortError'});
+ assert.deepEqual(api.pendingChanges(loaded),[]);
+});
+test('failed workspace reads cannot erase the last acknowledged local view',async t=>{
+ const fetch=t.mock.method(globalThis,'fetch',async()=>reply(workspace,5));
+ const loaded=await api.readOffline();
+ for(const bad of [null,{projects:[]},{...workspace,projects:[p,p]}, {...workspace,projects:[{...p,weeks:[week,week]}]}, {...workspace,projects:[{...p,weeks:[null]}]}]){
+  fetch.mock.mockImplementation(async()=>reply(bad,6));
+  await assert.rejects(api.readOffline(),{kind:'invalid'});
+  assert.deepEqual(api.pendingChanges(loaded),[]);
+ }
+});
+test('a timeout during download is reported separately from cancellation',async t=>{
+ t.mock.method(globalThis,'fetch',async(_,opts)=>new Response(new ReadableStream({
+  start(stream){opts.signal.addEventListener('abort',()=>stream.error(opts.signal.reason))}
+ })));
+ await assert.rejects(api.studioRequest('/api/me',{},25,x=>x),{kind:'timeout'});
+});
+test('401 pauses subsequent requests until the same account has been confirmed',async t=>{
+ const user={role:'editor',username:'test-editor'};
+ api.setAccount(user);
+ const fetch=t.mock.method(globalThis,'fetch',async()=>new Response('',{status:401}));
+ await assert.rejects(api.readOffline(),{kind:'expired'});
+ await assert.rejects(api.readAcademicLibrary(),{kind:'expired'});
+ assert.equal(fetch.mock.callCount(),1);
+ fetch.mock.mockImplementation(async()=>Response.json({...user,role:'teacher'}));
+ await assert.rejects(api.recheckAccess(),{kind:'forbidden'});
+ assert.equal(api.needsSignIn(),true);
+ fetch.mock.mockImplementation(async()=>Response.json(user));
+ await Promise.all([api.recheckAccess(),api.recheckAccess()]);
+ assert.equal(fetch.mock.callCount(),3);
+ assert.equal(api.needsSignIn(),false);
+});

@@ -1,3 +1,4 @@
+import {timedQuery} from './requestTiming.mjs';
 import {randomBytes,scryptSync,timingSafeEqual,createHash} from 'node:crypto';
 const digest=v=>createHash('sha256').update(v).digest('hex');
 const hash=(password,salt)=>scryptSync(password,salt,64).toString('hex');
@@ -21,14 +22,20 @@ export function installAuth(app,pool,origin){
   if(req.get('origin')!==origin)return res.sendStatus(403);
   const now=Date.now(),key=req.ip;
   for(const [k,v] of attempts)if(v.until<now)attempts.delete(k);
-  const a=attempts.get(key)||{count:0,until:now+60000};
-  if(++a.count>10)return res.sendStatus(429);
-  attempts.set(key,a);
+  // Staff on one school Wi-Fi share an address. Count failed sign-ins only.
+  if(attempts.get(key)?.count>=10)return res.sendStatus(429);
+  const rejectAttempt=status=>{
+   const a=attempts.get(key)||{count:0,until:Date.now()+60000};
+   a.count++;attempts.set(key,a);
+   return res.sendStatus(status);
+  };
   const {username,password}=req.body??{};
-  if(typeof username!=='string'||typeof password!=='string'||username.length>64||password.length>256)return res.sendStatus(400);
+  if(typeof username!=='string'||typeof password!=='string'||username.length>64||password.length>256)return rejectAttempt(400);
   const {rows}=await pool.query('SELECT * FROM studio_users WHERE username=$1 AND active',[username]);
+  // Include failures that finished while this request waited for PostgreSQL.
+  if(attempts.get(key)?.count>=10)return res.sendStatus(429);
   const user=rows[0],candidate=hash(password,user?.salt||'dummy-salt');
-  if(!user||!timingSafeEqual(Buffer.from(candidate),Buffer.from(user.password_hash)))return res.sendStatus(401);
+  if(!user||!timingSafeEqual(Buffer.from(candidate),Buffer.from(user.password_hash)))return rejectAttempt(401);
   const secret=randomBytes(32).toString('hex');
   await pool.query("INSERT INTO studio_sessions VALUES($1,$2,now()+interval '7 days')",[digest(secret),username]);
   res.cookie('__Host-sowa_session',secret,{secure:true,httpOnly:true,sameSite:'strict',path:'/',maxAge:604800000});
@@ -38,9 +45,12 @@ export function installAuth(app,pool,origin){
   res.set('Cache-Control','no-store');
   const secret=token(req);
   if(!secret)return res.sendStatus(401);
-  const {rows}=await pool.query('SELECT u.username,u.role FROM studio_sessions s JOIN studio_users u USING(username) WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active',[digest(secret)]);
+  const {rows}=await timedQuery(pool,req,res,'session','SELECT u.username,u.role FROM studio_sessions s JOIN studio_users u USING(username) WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active',[digest(secret)]);
   if(!rows.length)return res.sendStatus(401);
   if(!['GET','HEAD'].includes(req.method)&&req.get('origin')!==origin)return res.sendStatus(403);
+  // Another tab may have signed into a different account while a draft was open.
+  const expected=req.get('X-Studio-Account');
+  if(expected && expected!==rows[0].role+'/'+rows[0].username)return res.sendStatus(403);
   req.studioUser=rows[0];next();
  });
  app.get('/api/me',(req,res)=>res.json(req.studioUser));

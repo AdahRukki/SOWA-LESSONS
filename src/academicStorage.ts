@@ -1,5 +1,6 @@
 import {createAcademicLibrary,validateAcademicLibrary,type AcademicLibrary} from './academic';
 import {readServer,writeServer} from './serverStorage';
+import {invalidData,StudioError} from './studioApi';
 import {mergeCurriculum} from './academicBackupUtils';
 const DB_NAME='sowa-lessons-academic';
 const STORE='curriculum';
@@ -7,8 +8,6 @@ const KEY='master';
 const PRIMARY_SEED_KEY='bulk-primary-curriculum-2026-2027-v1';
 const SECONDARY_SEED_KEY='secondary-curriculum-2026-2027-v1';
 const VERSION=1;
-let pendingRead:Promise<AcademicLibrary>|undefined;
-export class CurriculumNotProvisionedError extends Error {}
 async function fetchSeed(path:string):Promise<Response>{
  const controller=new AbortController();
  const timer=setTimeout(()=>controller.abort(),15000);
@@ -31,28 +30,19 @@ function openAcademicDB():Promise<IDBDatabase>{
   request.onerror=()=>fail(request.error);
  });
 }
-/** Independent storage: never replaces or migrates legacy lesson projects implicitly. */
-/**
- * Install the bundled school curriculum automatically on first launch, and
- * merge later curriculum tranches into existing libraries without replacement.
- * The input is bundled with the deployed app, never taken from untrusted user
- * uploads. Existing academic records and lesson-note projects are preserved.
- * Installation is atomic; a failed/offline fetch is retried on a later launch.
- */
-export function readAcademicLibrary():Promise<AcademicLibrary>{
- if(!pendingRead)pendingRead=readCentralAcademicLibrary().finally(()=>{pendingRead=undefined});
- return pendingRead;
-}
-async function readCentralAcademicLibrary():Promise<AcademicLibrary>{
- const remote=await readServer<AcademicLibrary>('curriculum');
- if(remote){const problems=validateAcademicLibrary(remote);if(problems.length)throw Error(problems[0]);return remote}
- throw new CurriculumNotProvisionedError('Initial curriculum setup required.');
+export async function readAcademicLibrary(signal?:AbortSignal):Promise<AcademicLibrary>{
+ const remote=await readServer<AcademicLibrary>('curriculum',signal,value=>{
+  if(value===null)throw new StudioError('missing','The school curriculum has not been set up. Contact the administrator.');
+  const problems=validateAcademicLibrary(value);
+  if(problems.length)throw invalidData(problems);
+ });
+ return remote!;
 }
 /** Explicit administrator action; the server installs only if the record is absent. */
 export async function installBundledCurriculum():Promise<AcademicLibrary>{
  const response=await fetch('/api/curriculum/install',{method:'POST',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(30000)});
  if(!response.ok)throw Error('Curriculum installation failed (HTTP '+response.status+'). Retry loading or contact the administrator.');
- return readCentralAcademicLibrary();
+ return readAcademicLibrary();
 }
 // Retained for explicit migration; never overwrite central data automatically.
 export async function readLocalAcademicLibrary():Promise<AcademicLibrary>{

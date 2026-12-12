@@ -1,0 +1,28 @@
+.studio-recovery{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;max-width:1120px;margin:10px auto;padding:12px 16px;border-radius:10px;border:1px solid #bbd6eb;background:#eff7ff;color:#154a70;font:14px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
+.studio-recovery.problem{background:#fff8e9;border-color:#e3bd79;color:#704311}
+.studio-recovery p{margin:0}
+.studio-recovery small{display:block;opacity:.9}
+.studio-recovery summary{cursor:pointer}
+.recovery-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.studio-recovery button,.recovery-actions button,.recovery-actions a{background:white;color:#124e77;border:1px solid #adc6da;border-radius:6px;cursor:pointer;font-weight:600;font-size:13px;padding:8px 12px}
+.studio-recovery button:first-of-type{background:#0066ad;border-color:#0066ad;color:#fff}
+.studio-recovery button:disabled{opacity:.6;cursor:wait}
+.studio-recovery button:hover,.recovery-actions button:hover{box-shadow:0 0 0 2px #87bfdf}
+.studio-recovery button:focus-visible,.recovery-actions a:focus-visible{outline:3px solid #c48500;outline-offset:2px}
+.staff-library{padding:clamp(12px,3vw,24px);max-width:1100px;margin:auto}
+.staff-library select,.staff-library input,.staff-library label,.staff-library summary{max-width:100%}
+.staff-library summary{cursor:pointer}
+.staff-pickers{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.staff-pickers label{display:grid;gap:4px}
+.staff-pickers select{min-width:0}
+@media(max-width:650px){.studio-recovery{margin:8px}.staff-pickers label{width:100%}.staff-library .staff-save{gap:8px;flex-wrap:wrap}}
+@media print{.studio-recovery{display:none!important}}
+.studio-recovery .request-ids{font-size:12px;margin-top:5px}
+.studio-recovery .request-ids small{font-size:12px}
+.studio-recovery .recovery-actions{min-width:0}
+.academic-studio .studio-recovery,.staff-library .studio-recovery{margin:16px 0;max-width:none}
+.lesson-recovery-panel{background:white;border:1px solid #d6e2eb;border-radius:12px;padding:20px;max-width:600px;margin-top:20px}
+.lesson-recovery-panel select,.staff-pickers select,.staff-pickers input{padding:9px 12px;border:1px solid #c9d7e0;border-radius:7px;color:#18334e;background:#fff;min-width:0;max-width:100%;font-size:15px}
+.subject-card-manager .studio-subject-card>.subject-card-actions{flex-direction:row}
+.subject-card-manager .subject-card-actions button:disabled{cursor:not-allowed;opacity:.5}
+@media(max-width:650px){.studio-recovery button,.recovery-actions a{min-height:40px}}

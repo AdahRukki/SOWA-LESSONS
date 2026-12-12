@@ -1,5 +1,7 @@
 import express from 'express';
 import pg from 'pg';
+import {sendDocument} from './documentResponse.mjs';
+import {requestTiming, timedQuery, requestError} from './requestTiming.mjs';
 import {initAuth,installAuth} from './auth.mjs';
 import {replaceLessonContent} from './workspace.mjs';
 import {applyWorkspaceChanges} from '../shared/workspaceChanges.mjs';
@@ -12,6 +14,7 @@ const app=express();
 app.disable('x-powered-by');
 // The backend binds only to loopback. Enable this only for a trusted local reverse proxy.
 if(process.env.TRUST_LOCAL_PROXY==='1')app.set('trust proxy','loopback');
+app.use(requestTiming);
 app.use(express.json({limit:'20mb'}));
 await initAuth(pool);
 installAuth(app,pool,STUDIO_ORIGIN);
@@ -27,8 +30,12 @@ app.post('/api/curriculum/install',async(req,res)=>{
 const allowed=new Set(['curriculum','workspace']);
 app.get('/api/documents/:key',async(req,res)=>{
  if(!allowed.has(req.params.key))return res.sendStatus(404);
- const result=await pool.query('SELECT value,revision FROM studio_documents WHERE key=$1',[req.params.key]);
- res.json(result.rows[0]??{value:null,revision:0});
+ // Let PostgreSQL encode the envelope once. Avoid parsing and stringifying
+ // the entire (potentially image-heavy) document again on Node's event loop.
+ const result=await timedQuery(pool, req, res, 'document',
+  "SELECT json_build_object('value', value, 'revision', revision)::text AS body FROM studio_documents WHERE key=$1",
+  [req.params.key]);
+ await sendDocument(req,res,result.rows[0]?.body??'{"value":null,"revision":0}');
 });
 app.put('/api/documents/:key',async(req,res)=>{
  const key=req.params.key,{revision}=req.body??{};let {value}=req.body??{};
@@ -73,5 +80,5 @@ app.patch('/api/lessons/:projectId/weeks/:weekId',async(req,res)=>{
   await client.query('COMMIT');res.json({ok:true,revision:row.revision+(result.changed?1:0)});
  }catch(error){await client.query('ROLLBACK').catch(()=>undefined);throw error}finally{client.release()}
 });
-app.use((err,req,res,next)=>{console.error(err.message);res.status(err.status===413?413:500).json({error:'Request failed'})});
+app.use(requestError);
 app.listen(Number(process.env.PORT||3103),'127.0.0.1');

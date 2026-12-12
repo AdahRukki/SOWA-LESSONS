@@ -1,6 +1,7 @@
+import {preferences} from './preferences';
 import {AuthGate} from './AuthGate';
 import {StudioSkeleton} from './StudioSkeleton';
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useRef,useState,useMemo} from 'react';
 import {createRoot} from 'react-dom/client';
 import {useEditor} from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -23,7 +24,11 @@ import TeacherGuide,{newPlan,type LessonPlan} from './TeacherGuide';
 import ChatGPTBridge from './ChatGPTBridge';
 import IllustrationLibrary,{type Illustration} from './IllustrationLibrary';
 import {DocumentSettings,PrintableDocument,DEFAULT_SETTINGS,type PageSettings} from './DocumentSettings';
-import {readOffline,writeOffline,saveRecoveryDraft,readRecoveryDrafts,pendingChanges} from './offlineStorage';
+import {applyWorkspaceChanges} from '../shared/workspaceChanges.mjs';
+import {writeOffline,workspaceDraft,pendingChanges,validateWorkspace,type StoredData} from './offlineStorage';
+import {DraftWarning,PreviousDrafts,downloadJson,readDrafts,useDraft,type CurriculumDraft} from './recovery';
+import {useStudioLoads,LoadNotice,SignInLink} from './useStudioLoads';
+import {errorMessage,recheckAccess} from './studioApi';
 import ClassHome from './ClassHome';
 import {type ClassId,type AcademicLibrary,type SchemeOfWork,type AcademicSubject,type Term,getClasses,classById} from './academic';
 import {documentFromScheme} from './schemeGeneration';
@@ -31,7 +36,7 @@ import CoveragePanel from './CoveragePanel';
 import SchemeReference from './SchemeReference';
 import LessonTemplatePicker from './LessonTemplatePicker';
 import {checkSchemeCoverage} from './schemeCoverage';
-import {readAcademicLibrary,writeAcademicLibrary,CurriculumNotProvisionedError} from './academicStorage';
+import {writeAcademicLibrary} from './academicStorage';
 type Week={id:string;title:string;content:string;revisions?:Revision[];plan?:LessonPlan;illustrations?:Illustration[];sourceWeekId?:string;sourceSchemeId?:string};
 type Project={id:string;name:string;className:string;subject:string;term:string;weeks:Week[];sessionId?:string;classId?:ClassId;subjectId?:string;sourceSchemeId?:string;schemeSnapshot?:{week:number;topic:string;content:string}[]};
 const selectedKey='sowa-lessons-module3-selected';
@@ -46,22 +51,37 @@ function App(){
  const [selectedClass,setSelectedClass]=useState<ClassId|null>(null);
  const [academicLibrary,setAcademicLibrary]=useState<AcademicLibrary|null>(null);
  const [academicError,setAcademicError]=useState('');
- const [curriculumMissing,setCurriculumMissing]=useState(false);
- const [curriculumBusy,setCurriculumBusy]=useState(false);
+ const [retryingCurriculum,setRetryingCurriculum]=useState(false);
+ const [retryingLessons,setRetryingLessons]=useState(false);
  const [academicDirty,setAcademicDirty]=useState(false);
  const academicWriteQueue=useRef<Promise<void>>(Promise.resolve());
  const academicRevision=useRef(0);
  const [academicSaved,setAcademicSaved]=useState(true);
- const [pid,setPid]=useState(()=>localStorage.getItem(selectedKey)||'');
+ const [pid,setPid]=useState(()=>preferences.getItem(selectedKey)||'');
  const [wid,setWid]=useState('week-1');
  const [online,setOnline]=useState(navigator.onLine);
  const [saved,setSaved]=useState(true);
- const [storageReady,setStorageReady]=useState(false);
  const projectWriteQueue=useRef<Promise<void>>(Promise.resolve());
  const projectRevision=useRef(0);
  const persistedProjects=useRef<Project[]|null>(null);
  const saveBlocked=useRef(false);
+ const [submitted,setSubmitted]=useState<Project[]|null>(null);
  const [storageError,setStorageError]=useState('');
+ const loads=useStudioLoads<Project>(setAcademicLibrary,data=>{
+  persistedProjects.current=data.projects;
+  setProjects(data.projects);
+  const active=data.projects.find(p=>p.id===pid)??data.projects.find(p=>p.id===data.selected)??data.projects[0];
+  setPid(active?.id??'');
+  const remembered=active?preferences.getItem(weekKey(active.id)):null;
+  setWid(active?.weeks.some(w=>w.id===remembered)?remembered!:active?.weeks[0]?.id??'');
+ });
+ const storageReady=loads.workspace.status==='ready';
+ const lessonDraft=useMemo(()=>storageReady&&projects!==persistedProjects.current?
+  workspaceDraft({projects,selected:pid,updatedAt:new Date().toISOString()},submitted):null,[projects,storageReady,pid,submitted,saved]);
+ const curriculumDraft=useMemo<CurriculumDraft|null>(()=>academicDirty&&academicLibrary?
+  {format:'sowa-academic-library-v1',library:academicLibrary,updatedAt:new Date().toISOString()}:null,[academicDirty,academicLibrary]);
+ const lessonDraftState=useDraft('lessons',lessonDraft);
+ const curriculumDraftState=useDraft('curriculum',curriculumDraft);
  const [search,setSearch]=useState('');
  const [showGuide,setShowGuide]=useState(false);
  const [showAI,setShowAI]=useState(false);
@@ -131,24 +151,44 @@ function App(){
    const library=academicLibraryRef.current;const scheme=library?.schemes.find(s=>s.id===currentProject.sourceSchemeId);const schemeWeek=scheme?.weeks.find(w=>w.id===currentWeek.sourceWeekId);if(headingsChanged&&library&&scheme&&schemeWeek&&!topicTitles.some(title=>!title)){const existing=schemeWeek.topics;const same=existing.length===topicTitles.length&&existing.every((topic,i)=>topic.title===topicTitles[i]&&topic.order===i+1);if(!same){const used=new Set<string>();const topics=topicTitles.map((title,i)=>{const previous=existing.find(item=>item.title===title&&!used.has(item.id))??existing[i];if(previous){used.add(previous.id);return {...previous,title,order:i+1}}return {id:uid(),title,subtopics:[],learningObjectives:[],contentOutline:[],activities:[],resources:[],order:i+1}});const next={...library,schemes:library.schemes.map(item=>item.id===scheme.id?{...item,status:'approved' as const,approvedAt:new Date().toISOString(),updatedAt:new Date().toISOString(),weeks:item.weeks.map(w=>w.id===schemeWeek.id?{...w,topics}:w)}:item)};academicLibraryRef.current=next;academicRevision.current+=1;setAcademicLibrary({...next,schemes:next.schemes.map(s=>s.status==='approved'&&s.approvedAt?s:{...s,status:'approved',approvedAt:s.approvedAt??new Date().toISOString()})});setAcademicDirty(true);setAcademicSaved(false)}}}
  }});
  useEffect(()=>{if(editor && week && editor.getHTML()!==week.content)editor.commands.setContent(week.content,false)},[editor,week?.id,project?.id]);
- useEffect(()=>{let alive=true;readOffline<Project>().then(data=>{if(!alive)return;persistedProjects.current=data.projects;setProjects(data.projects);const active=data.projects.find(p=>p.id===pid)??data.projects.find(p=>p.id===data.selected)??data.projects[0];setPid(active?.id??'');const remembered=active?localStorage.getItem(weekKey(active.id)):null;setWid(active?.weeks.some(w=>w.id===remembered)?remembered!:active?.weeks[0]?.id??'');setStorageError('');setStorageReady(true)}).catch(e=>{if(!alive)return;setStorageError('Server lesson storage unavailable. Reload to retry. Editing is disabled.');setStorageReady(false);console.error(e)});return()=>{alive=false}},[]);
- useEffect(()=>{if(!storageReady)return;if(pid)localStorage.setItem(selectedKey,pid);if(pid&&wid)localStorage.setItem(weekKey(pid),wid)},[pid,wid,storageReady]);
+ useEffect(()=>{if(!storageReady)return;if(pid)preferences.setItem(selectedKey,pid);if(pid&&wid)preferences.setItem(weekKey(pid),wid)},[pid,wid,storageReady]);
  async function persistProjects(snapshot:Project[],selected:string,manual=false){
   if(snapshot===persistedProjects.current)return;
   const value={projects:snapshot,selected,updatedAt:new Date().toISOString()};
-  if(!pendingChanges(value).length){persistedProjects.current=snapshot;return}
-  if(saveBlocked.current&&!manual){await saveRecoveryDraft(value).catch(()=>undefined);throw Error('Saving paused. Download the recovery draft, or retry manually.')}
-  try{await writeOffline<Project>(value);persistedProjects.current=snapshot;saveBlocked.current=false}
+  if(!pendingChanges(value).length){
+   if(saveBlocked.current)throw Error('The last save could not be confirmed. Download the draft and compare the saved version before continuing.');
+   persistedProjects.current=snapshot;return;
+  }
+  if(saveBlocked.current&&!manual)throw Error('Saving paused. Download the recovery draft or retry manually.');
+  if(manual)await recheckAccess();
+  setSubmitted(snapshot);
+  try{await writeOffline<Project>(value);persistedProjects.current=snapshot;saveBlocked.current=false;setSubmitted(null)}
   catch(error){saveBlocked.current=true;throw error}
  }
  useEffect(()=>{if(!storageReady||projects===persistedProjects.current)return;const revision=++projectRevision.current;setSaved(false);const t=setTimeout(()=>{
   projectWriteQueue.current=projectWriteQueue.current.catch(()=>undefined).then(async()=>{if(projectRevision.current!==revision)return;await persistProjects(projectsRef.current,selectionRef.current.pid)});
-  projectWriteQueue.current.then(()=>{if(projectRevision.current===revision){setSaved(true);setStorageError('')}}).catch(e=>{if(projectRevision.current===revision){setSaved(false);setStorageError(String(e));console.error(e)}})
+  projectWriteQueue.current.then(()=>{if(projectRevision.current===revision){setSaved(true);setStorageError('')}}).catch(e=>{if(projectRevision.current===revision){setSaved(false);setStorageError(errorMessage(e))}})
  },900);return()=>clearTimeout(t)},[projects,storageReady]);
- function handleCurriculumError(e:unknown){setCurriculumMissing(e instanceof CurriculumNotProvisionedError);setAcademicError(e instanceof CurriculumNotProvisionedError?'The server curriculum is not ready. Retry loading.':'Could not load academic library: '+String(e))}
- useEffect(()=>{let alive=true;readAcademicLibrary().then(l=>{if(alive){setAcademicLibrary(l);setCurriculumMissing(false)}}).catch(e=>{if(alive)handleCurriculumError(e)});return()=>{alive=false}},[]);
- async function loadCurriculum(){setCurriculumBusy(true);setAcademicError('');try{const library=await readAcademicLibrary();setAcademicLibrary(library);setCurriculumMissing(false)}catch(e){handleCurriculumError(e)}finally{setCurriculumBusy(false)}}
- useEffect(()=>{if(!academicDirty||!academicLibrary)return;const revision=academicRevision.current;setAcademicSaved(false);const timer=setTimeout(()=>{academicWriteQueue.current=academicWriteQueue.current.catch(()=>undefined).then(()=>writeAcademicLibrary(academicLibrary));academicWriteQueue.current.then(()=>{if(academicRevision.current===revision){setAcademicSaved(true);setAcademicError('');setAcademicDirty(false)}}).catch(e=>{if(academicRevision.current===revision){setAcademicError('Could not save academic library: '+String(e));setAcademicSaved(false)}})},500);return()=>clearTimeout(timer)},[academicLibrary,academicDirty]);
+ async function saveCurriculum(library:AcademicLibrary,revision:number,manual=false){
+  if(manual)setRetryingCurriculum(true);
+  academicWriteQueue.current=academicWriteQueue.current.catch(()=>undefined).then(async()=>{
+   if(academicRevision.current!==revision)return;
+   if(manual)await recheckAccess();
+   await writeAcademicLibrary(library);
+  });
+  try{
+   await academicWriteQueue.current;
+   if(academicRevision.current===revision){setAcademicSaved(true);setAcademicError('');setAcademicDirty(false)}
+  }catch(e){
+   if(academicRevision.current===revision){setAcademicError(errorMessage(e));setAcademicSaved(false)}
+  }finally{if(manual)setRetryingCurriculum(false)}
+ }
+ useEffect(()=>{
+  if(!academicDirty||!academicLibrary||academicError)return;
+  const revision=academicRevision.current;
+  const timer=setTimeout(()=>void saveCurriculum(academicLibrary,revision),500);
+  return()=>clearTimeout(timer);
+ },[academicLibrary,academicDirty,academicError]);
  useEffect(()=>{const on=()=>setOnline(navigator.onLine);addEventListener('online',on);addEventListener('offline',on);return()=>{removeEventListener('online',on);removeEventListener('offline',on)}},[]);
  function patch(mut:(p:Project)=>Project){setProjects(xs=>xs.map(p=>p.id===project.id?mut(p):p))}
  function choose(p:Project){setPid(p.id);setWid(p.weeks[0]?.id??'')}
@@ -166,7 +206,7 @@ function App(){
    };
    setProjects(prev=>[...prev,target!]);
   }
-  setSelectedClass(classId);setPid(target.id);const remembered=localStorage.getItem(weekKey(target.id));setWid(target.weeks.some(w=>w.id===remembered)?remembered!:target.weeks[0]?.id??'');setEditorScope(true);setAcademicView(false);
+  setSelectedClass(classId);setPid(target.id);const remembered=preferences.getItem(weekKey(target.id));setWid(target.weeks.some(w=>w.id===remembered)?remembered!:target.weeks[0]?.id??'');setEditorScope(true);setAcademicView(false);
  }
  function migrateLegacy(id:string,classId:ClassId,subjectId:string,term:Term,sessionId:string){
   if(!storageReady)return;
@@ -198,17 +238,112 @@ function App(){
  function insertAIContent(html:string){if(!editor)return;editor.chain().focus().insertContentAt(editor.state.doc.content.size,html).run()}
  function addImage(e:React.ChangeEvent<HTMLInputElement>){const f=e.target.files?.[0];e.target.value='';if(!f||!editor)return;if(f.size>1300000){alert('Please choose an image smaller than 1.3 MB for this early local-storage version.');return}const reader=new FileReader();reader.onload=()=>editor.chain().focus().setImage({src:String(reader.result),alt:f.name}).run();reader.readAsDataURL(f)}
  async function restoreBackup(e:React.ChangeEvent<HTMLInputElement>){const file=e.target.files?.[0];e.target.value='';if(!file)return;try{const text=await file.text();const data=JSON.parse(text);if(data.format!=='sowa-lessons-project-v1'||!data.project||!Array.isArray(data.project.weeks))throw Error('Invalid backup format');const imported=data.project as Project;if(!imported.id||typeof imported.name!=='string'||!imported.weeks.every(w=>w.id&&typeof w.content==='string'))throw Error('Invalid project');const item={...imported,id:uid(),name:imported.name+' (restored)',weeks:imported.weeks.map(w=>({...w,id:uid()}))};setProjects(prev=>[...prev,item]);setPid(item.id);setWid(item.weeks[0]?.id||'');alert('Backup restored as a new project.')}catch(err){alert('Cannot restore backup: '+(err instanceof Error?err.message:'Unknown error'))}}
- async function flushProjectSave(manual=false){if(!storageReady)return false;const revision=++projectRevision.current;setSaved(false);try{projectWriteQueue.current=projectWriteQueue.current.catch(()=>undefined).then(()=>persistProjects(projectsRef.current,selectionRef.current.pid,manual));await projectWriteQueue.current;if(projectRevision.current===revision){setSaved(true);setStorageError('')}return true}catch(e){setStorageError(String(e));setSaved(false);console.error(e);return false}}
- async function downloadRecovery(){const value={projects:projectsRef.current,selected:selectionRef.current.pid,updatedAt:new Date().toISOString()};const changes=pendingChanges(value);const ids=new Set(changes.map(c=>c.projectId));const drafts:unknown[]=await readRecoveryDrafts().catch(():unknown[]=>[]);if(changes.length)drafts.push({format:'sowa-lessons-recovery-v1',updatedAt:value.updatedAt,projects:value.projects.filter(p=>ids.has(p.id)),changes});if(!drafts.length){alert('No unsaved recovery drafts found on this browser.');return}const url=URL.createObjectURL(new Blob([JSON.stringify(drafts,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='sowa-recovery-drafts.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
- useEffect(()=>{const guard=(e:BeforeUnloadEvent)=>{if(projectsRef.current!==persistedProjects.current&&storageReady){e.preventDefault();e.returnValue=''}};window.addEventListener('beforeunload',guard);return()=>window.removeEventListener('beforeunload',guard)},[storageReady]);
+ async function flushProjectSave(manual=false){
+  if(!storageReady||retryingLessons)return false;
+  if(manual)setRetryingLessons(true);
+  const revision=++projectRevision.current;
+  setSaved(false);
+  try{
+   projectWriteQueue.current=projectWriteQueue.current.catch(()=>undefined).then(()=>persistProjects(projectsRef.current,selectionRef.current.pid,manual));
+   await projectWriteQueue.current;
+   if(projectRevision.current!==revision)return false;
+   setSaved(true);setStorageError('');return true;
+  }catch(e){
+   if(projectRevision.current===revision){setStorageError(errorMessage(e));setSaved(false)}
+   return false;
+  }finally{if(manual)setRetryingLessons(false)}
+ }
+ async function downloadRecovery(){
+  const drafts:unknown[]=[lessonDraft,curriculumDraft].filter(Boolean);
+  try{drafts.push(...(await readDrafts()).filter(item=>!item.legacy).map(item=>item.value))}
+  catch{if(!drafts.length){alert('Could not read recovery drafts on this device.');return}}
+  if(!drafts.length){alert('No unsaved recovery drafts found on this browser.');return}
+  downloadJson(drafts);
+ }
+ useEffect(()=>{
+  const guard=(e:BeforeUnloadEvent)=>{
+   if(academicDirty||(projectsRef.current!==persistedProjects.current&&storageReady)){
+    e.preventDefault();e.returnValue='';
+   }
+  };
+  window.addEventListener('beforeunload',guard);
+  return()=>window.removeEventListener('beforeunload',guard);
+ },[storageReady,academicDirty]);
  function backup(){const blob=new Blob([JSON.stringify({format:'sowa-lessons-project-v1',project},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=project.name.replace(/[^a-z0-9]+/gi,'-')+'.sowa.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
- const B=({label,active,action}:{label:string;active?:boolean;action:()=>void})=><button type="button" className={'tool '+(active?'on':'')} onClick={action}>{label}</button>;
- if(academicView&&(curriculumBusy||(!storageReady&&!storageError)||(!academicLibrary&&!curriculumMissing&&!academicError)))return <StudioSkeleton/>;
- if(!academicView&&!storageReady&&!storageError)return <StudioSkeleton/>;
- if(academicView)return <>{storageError&&<p role="alert">{storageError} <button onClick={()=>void downloadRecovery()}>Download recovery draft</button> <button onClick={()=>storageReady?void flushProjectSave(true):window.location.reload()}>Retry connection</button></p>}{academicError&&<p role="alert">{academicError}</p>}{academicLibrary?<ClassHome storageReady={storageReady} library={academicLibrary} selected={selectedClass} onSelect={setSelectedClass} onBack={()=>setSelectedClass(null)} onOpenLegacy={()=>{setEditorScope(false);setAcademicView(false)}} legacyCount={projects.length} onLibraryChange={next=>{academicRevision.current+=1;setAcademicLibrary(next);setAcademicDirty(true);setAcademicSaved(false)}} saved={academicSaved} saveError={academicError} onGenerate={(scheme:SchemeOfWork,subject:AcademicSubject)=>openScopedEditor(scheme.classId,subject.id,scheme.term)} onOpenScopedEditor={openScopedEditor} lastLesson={projects.find(p=>p.id===pid&&p.id!=='demo')} onResumeLastLesson={()=>{const p=projects.find(x=>x.id===pid&&x.id!=='demo');if(!p)return;setWid(p.weeks.some(w=>w.id===localStorage.getItem(weekKey(p.id)))?localStorage.getItem(weekKey(p.id))!:p.weeks[0]?.id||'');setEditorScope(true);setAcademicView(false)}} legacyProjects={projects} onOpenLesson={id=>{const p=projects.find(x=>x.id===id);if(!p)return;setPid(p.id);setWid(p.weeks.some(w=>w.id===localStorage.getItem(weekKey(p.id)))?localStorage.getItem(weekKey(p.id))!:p.weeks[0]?.id||'');setEditorScope(true);setAcademicView(false)}} onMigrate={migrateLegacy}/>:<main className="academic-home"><header className="brand"><img className="crest-logo" src="/assets/sowa-logo.png" alt="School logo"/><div><strong>SOWA LESSONS</strong><small>ACADEMIC WORKSPACE</small></div></header><h1>Academic workspace</h1><p role="status">{curriculumBusy?'Loading curriculum…':curriculumMissing?'Loading school curriculum':academicError?'Curriculum unavailable':'Connecting to curriculum server…'}</p>{curriculumMissing&&<section style={{padding:24,background:'white',border:'1px solid #dce5ee',borderRadius:12,margin:'16px 0'}}><h2>Preparing curriculum</h2><p>The server provisions the bundled curriculum automatically. Retry loading if it is temporarily unavailable.</p></section>}{academicError&&<p>No existing schemes were overwritten by this action.</p>}<button type="button" disabled={curriculumBusy} onClick={()=>void loadCurriculum()}>Retry loading</button><button type="button" disabled={!storageReady} onClick={()=>setAcademicView(false)}>Open lesson editor</button><p role="status">{storageError||(!storageReady?"Connecting to lesson storage…":"Lesson storage connected")}</p><a href="/">Return to home</a></main>}</>;
- if(!storageReady)return <main className="academic-home"><h1>Lesson workspace</h1><p role="status">{storageError||'Connecting to lesson storage…'}</p><button onClick={()=>window.location.reload()}>Retry connection</button><button onClick={()=>setAcademicView(true)}>Academic library</button></main>;
- if(!project)return <main className="academic-home"><h1>Lesson workspace</h1><p>No lesson projects yet. Create a project, choose a class and subject, or restore a previous project backup.</p>{storageError&&<p role="alert">{storageError}</p>}<div style={{display:'flex',gap:12,flexWrap:'wrap'}}><button type="button" onClick={addProject}>Create first project</button><button type="button" onClick={()=>{setEditorScope(false);setAcademicView(true)}}>Classes &amp; Subjects</button><label className="backup import-backup">Restore project backup <input type="file" accept=".json,.sowa.json,application/json" onChange={restoreBackup}/></label></div><p>Previous browser data is not automatically imported or deleted.</p></main>;
- return <div className={'shell adaptive-editor '+(editorScope?'scoped-editor ':'')+(!navOpen?'nav-collapsed ':'')+(!outlineOpen?'outline-collapsed':'')}><aside id="lesson-navigation" className="sidebar"><div className="brand"><img className="crest-logo" src="/assets/sowa-logo.png" alt="Seat of Wisdom Academy logo"/><div><strong>SOWA LESSONS</strong><small>TEXTBOOK STUDIO</small></div></div><>{editorScope?<><button className="new" onClick={async()=>{if(await flushProjectSave()){setSelectedClass(project.classId??null);setEditorScope(false);setAcademicView(true)}}}>← Back to subjects</button><button className="new" onClick={async()=>{if(await flushProjectSave()){setSelectedClass(null);setEditorScope(false);setAcademicView(true)}}}>All classes</button><div className="scope-context"><strong>{project?.className}</strong><span>{project?.subject}</span><small>{project?.term}</small><small>Subject {Math.max(scopedSubjectIndex+1,1)} of {scopedSubjects.length} · {project?.weeks.filter(weekStarted).length}/{project?.weeks.length} weeks started</small></div><div className="subject-stepper"><button type="button" disabled={scopedSubjectIndex<=0} onClick={()=>moveSubject(-1)}>← Previous subject</button><button type="button" disabled={scopedSubjectIndex<0||scopedSubjectIndex>=scopedSubjects.length-1} onClick={()=>moveSubject(1)}>Next subject →</button><label className="subject-jump"><span>Jump to subject</span><select aria-label="Jump to another subject in this class" value={project?.subjectId??''} onChange={e=>jumpSubject(e.target.value)}>{scopedSubjects.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div><label className="sub-label">WEEKS</label></>:<><button className="new" onClick={()=>setAcademicView(true)}>← Select class</button><button className="new" onClick={addProject}><Plus size={16}/> New project</button><label className="sub-label">PROJECTS</label><input className="project-search" placeholder="Search projects" value={search} onChange={e=>setSearch(e.target.value)}/></>}{!editorScope&&projects.filter(p=>p.name.toLowerCase().includes(search.toLowerCase())).map(p=><button className={'project '+(p.id===project.id?'active':'')} key={p.id} onClick={()=>choose(p)}><BookOpen size={16}/>{p.name}</button>)}<div className="sidebar-bottom">{editorScope?'CURRENT SUBJECT ONLY':'MODULE 15 · QUALITY CHECKS'}</div></></aside><main><section className="workspace"><div id="lesson-outline" className="outline"><div className="outline-head"><strong>Weeks &amp; Topics</strong><div className="week-nav-buttons"><button type="button" title="Previous week" disabled={project.weeks.findIndex(w=>w.id===week?.id)<=0} onClick={()=>{const i=project.weeks.findIndex(w=>w.id===week?.id);if(i>0)setWid(project.weeks[i-1].id)}}>←</button><button type="button" title="Next week" disabled={project.weeks.findIndex(w=>w.id===week?.id)>=project.weeks.length-1} onClick={()=>{const i=project.weeks.findIndex(w=>w.id===week?.id);if(i<project.weeks.length-1)setWid(project.weeks[i+1].id)}}>→</button><button title="Add week" onClick={addWeek}><Plus size={18}/></button></div></div>{project?.weeks.map((w,i)=><button key={w.id} draggable className={'week '+(week?.id===w.id?'chosen':'')+(dragWeek===w.id?' dragging':'')} onDragStart={e=>{setDragWeek(w.id);e.dataTransfer.setData('text/plain',w.id)}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const id=e.dataTransfer.getData('text/plain');if(project.weeks.some(x=>x.id===id))reorderWeeks(id,w.id);setDragWeek(null)}} onDragEnd={()=>setDragWeek(null)} onClick={()=>setWid(w.id)}><small>WEEK {i+1} · {weekStarted(w)?'IN PROGRESS':'NOT STARTED'}</small><span>{w.title}</span></button>)}<button className="outline-add" onClick={addWeek}>+ Add week</button><div className="topic-tree"><div className="topic-tree-head"><strong>TOPICS IN THIS WEEK</strong><button type="button" onClick={addTopicSection}>+ Add topic</button></div><small className="topic-sync-hint">{project?.sourceSchemeId?'Topic edits update this week’s Scheme of Work.':'Topic headings are part of this lesson note.'}</small>{headings.filter(h=>h.level===2).map((h,i)=><div className="topic-row" key={h.pos}>{editingTopic===h.pos?<><input aria-label="Topic title" value={topicTitle} onChange={e=>setTopicTitle(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')saveTopicTitle();if(e.key==='Escape')setEditingTopic(null)}}/><button type="button" onClick={saveTopicTitle}>Save</button><button type="button" onClick={()=>setEditingTopic(null)}>Cancel</button></>:<><button type="button" className="topic-name" onClick={()=>jumpToHeading(h.pos)}>{i+1}. {h.text||'Untitled topic'}</button><button type="button" title="Rename topic" onClick={()=>renameTopic(h.pos)}>Edit</button><button type="button" title="Move topic up" disabled={i===0} onClick={()=>moveSection(h.pos,-1)}>↑</button><button type="button" title="Move topic down" disabled={i===headings.filter(x=>x.level===2).length-1} onClick={()=>moveSection(h.pos,1)}>↓</button><button type="button" title="Remove topic" onClick={()=>removeTopic(h.pos)}>×</button></>}</div>)}</div><div className="section-tree"><strong>TOPICS &amp; SUBTOPICS</strong><small>Click to edit · arrows to move</small>{headings.map(h=><div className="section-line" key={h.pos} style={{paddingLeft:(h.level-1)*10+4}}><button title={'Jump to '+h.text} onClick={()=>jumpToHeading(h.pos)}><span className="heading-level">H{h.level}</span> {h.text||'Untitled'}</button><button title="Move section up" onClick={()=>moveSection(h.pos,-1)}>↑</button><button title="Move section down" onClick={()=>moveSection(h.pos,1)}>↓</button></div>)}</div><div className="outline-actions"><button onClick={()=>moveWeek(-1)}><ArrowUp size={15}/> Move up</button><button onClick={()=>moveWeek(1)}><ArrowDown size={15}/> Move down</button><button onClick={deleteCurrentWeek} disabled={project.weeks.length<2}><Trash2 size={15}/> Delete week</button>{deletedWeek?.projectId===project.id&&<button onClick={undoDeleteWeek}><Undo2 size={15}/> Undo delete {deletedWeek.week.title}</button>}</div></div><div className="writing">{storageError&&<div role="alert" className="storage-warning">{storageError}</div>}{editorScope&&project?.classId&&!project.sourceSchemeId&&<div className="editor-empty-scheme"><strong>No Scheme of Work is linked to this subject and term yet.</strong><span>You can still write and save lesson notes. Add topics with the sidebar, or return to the class to import a scheme.</span></div>}{editorScope&&project?.sourceSchemeId&&linkedScheme&&!linkedTopicCount&&<div className="editor-empty-scheme"><strong>This term scheme has no topics yet.</strong><span>Add the first topic from the sidebar. It will also be added to the Scheme of Work.</span></div>}<div ref={writingStage} className={'writing-stage document-desk'+(focusMode?' writing-focus':'')}>
+ const recovery=<>
+  <LoadNotice loads={loads} admin>
+   {loads.workspace.status==='failed'&&<button onClick={()=>void downloadRecovery()}>Download recovery draft</button>}
+  </LoadNotice>
+  <DraftWarning state={lessonDraftState} draft={lessonDraft}/>
+  <DraftWarning state={curriculumDraftState} draft={curriculumDraft}/>
+  {storageError&&<div role="alert" className="studio-recovery problem">
+   <p><strong>Lesson save paused.</strong> {storageError}</p>
+   <div className="recovery-actions"><SignInLink/>
+    <button disabled={retryingLessons} onClick={()=>void flushProjectSave(true)}>{retryingLessons?'Saving…':'Retry save'}</button>
+    <button onClick={()=>void downloadRecovery()}>Download recovery draft</button>
+   </div>
+  </div>}
+  {academicError&&academicLibrary&&<div role="alert" className="studio-recovery problem">
+   <p><strong>Curriculum save paused.</strong> {academicError}</p>
+   <div className="recovery-actions"><SignInLink/>
+    <button disabled={retryingCurriculum} onClick={()=>void saveCurriculum(academicLibrary,academicRevision.current,true)}>
+     {retryingCurriculum?'Saving…':'Retry curriculum save'}
+    </button>
+    <button onClick={()=>downloadJson(curriculumDraft,'sowa-curriculum-draft.json')}>Download curriculum draft</button>
+   </div>
+  </div>}
+ </>;
+ function openExisting(id:string,scoped:boolean){
+  const p=projects.find(x=>x.id===id);
+  if(!storageReady||!p)return;
+  const remembered=preferences.getItem(weekKey(p.id));
+  setPid(p.id);setWid(p.weeks.some(w=>w.id===remembered)?remembered!:p.weeks[0]?.id??'');
+  setEditorScope(scoped);setAcademicView(false);
+ }
+ if(academicView||!storageReady){
+  if(loads.curriculum.status==='loading'&&loads.workspace.status==='loading')return <>{recovery}<StudioSkeleton/></>;
+  const connection=<>{recovery}<PreviousDrafts action="Restore and save"
+   canRestore={draft=>draft.format==='sowa-lessons-recovery-v1'&&storageReady&&projects===persistedProjects.current}
+   onRestore={draft=>{
+    if(draft.format!=='sowa-lessons-recovery-v1'||!storageReady||projects!==persistedProjects.current)return;
+    const restored=applyWorkspaceChanges({projects,selected:pid},draft.changes);
+    if(!restored.ok){alert('These lessons have changed. Download the draft to compare it with the server version.');return}
+    if(!restored.changed){alert('These changes are already saved.');return}
+    const next=restored.value as StoredData<Project>;
+    try{validateWorkspace(next)}catch{alert('This draft needs review. Download it to check the records.');return}
+    if(window.confirm('Restore and save '+draft.changes.length+' lesson changes from this device?'))setProjects(next.projects);
+   }}/></>;
+  return academicLibrary?<ClassHome connection={connection} storageReady={storageReady} library={academicLibrary} selected={selectedClass}
+    onSelect={setSelectedClass} onBack={()=>setSelectedClass(null)}
+    onOpenLegacy={()=>{if(storageReady){setEditorScope(false);setAcademicView(false)}}}
+    legacyCount={projects.length}
+    onLibraryChange={next=>{academicRevision.current+=1;setAcademicLibrary(next);setAcademicDirty(true);setAcademicSaved(false)}}
+    saved={academicSaved} saveError={academicError}
+    onGenerate={(scheme:SchemeOfWork,subject:AcademicSubject)=>openScopedEditor(scheme.classId,subject.id,scheme.term)}
+    onOpenScopedEditor={openScopedEditor} lastLesson={projects.find(p=>p.id===pid&&p.id!=='demo')}
+    onResumeLastLesson={()=>openExisting(pid,true)}
+    legacyProjects={projects} onOpenLesson={id=>openExisting(id,true)} onMigrate={migrateLegacy}/>:
+    <main className="academic-home academic-studio">
+     <header className="studio-topbar"><div className="studio-logo"><img className="studio-mark-logo" src="/assets/sowa-logo.png" alt="School logo"/>
+      <div><strong>SOWA Lessons</strong><small>Curriculum &amp; Publishing Studio</small></div>
+     </div></header>
+     <div className="academic-intro"><h1>{storageReady?'Lesson notes':'Academic workspace'}</h1>
+      {storageReady?<p>Choose a saved lesson to keep working while the curriculum is unavailable.</p>:
+       <p>Keep this tab open. Retry the failed sections when your connection returns.</p>}
+     </div>
+     {connection}
+     {storageReady&&<section className="lesson-recovery-panel">
+      {project?<><label className="studio-class-search">Saved lesson
+       <select value={project.id} onChange={e=>{const p=projects.find(x=>x.id===e.target.value);if(p)choose(p)}}>
+        {projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+       </select>
+      </label><button type="button" className="class-export-launch" onClick={()=>openExisting(project.id,false)}>Open lesson editor</button></>:
+       <p>No lesson projects have been saved yet.</p>}
+     </section>}
+    </main>;
+ }
+ if(!project)return <main className="academic-home">{recovery}<h1>Lesson workspace</h1><p>No lesson projects yet. Create a project, choose a class and subject, or restore a previous project backup.</p><div style={{display:'flex',gap:12,flexWrap:'wrap'}}><button type="button" onClick={addProject}>Create first project</button><button type="button" onClick={()=>{setEditorScope(false);setAcademicView(true)}}>Classes &amp; Subjects</button><label className="backup import-backup">Restore project backup <input type="file" accept=".json,.sowa.json,application/json" onChange={restoreBackup}/></label></div><p>Previous browser data is not automatically imported or deleted.</p></main>;
+ return <div className={'shell adaptive-editor '+(editorScope?'scoped-editor ':'')+(!navOpen?'nav-collapsed ':'')+(!outlineOpen?'outline-collapsed':'')}><aside id="lesson-navigation" className="sidebar"><div className="brand"><img className="crest-logo" src="/assets/sowa-logo.png" alt="Seat of Wisdom Academy logo"/><div><strong>SOWA LESSONS</strong><small>TEXTBOOK STUDIO</small></div></div><>{editorScope?<><button className="new" onClick={async()=>{if(await flushProjectSave()){setSelectedClass(project.classId??null);setEditorScope(false);setAcademicView(true)}}}>← Back to subjects</button><button className="new" onClick={async()=>{if(await flushProjectSave()){setSelectedClass(null);setEditorScope(false);setAcademicView(true)}}}>All classes</button><div className="scope-context"><strong>{project?.className}</strong><span>{project?.subject}</span><small>{project?.term}</small><small>Subject {Math.max(scopedSubjectIndex+1,1)} of {scopedSubjects.length} · {project?.weeks.filter(weekStarted).length}/{project?.weeks.length} weeks started</small></div><div className="subject-stepper"><button type="button" disabled={scopedSubjectIndex<=0} onClick={()=>moveSubject(-1)}>← Previous subject</button><button type="button" disabled={scopedSubjectIndex<0||scopedSubjectIndex>=scopedSubjects.length-1} onClick={()=>moveSubject(1)}>Next subject →</button><label className="subject-jump"><span>Jump to subject</span><select aria-label="Jump to another subject in this class" value={project?.subjectId??''} onChange={e=>jumpSubject(e.target.value)}>{scopedSubjects.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div><label className="sub-label">WEEKS</label></>:<><button className="new" onClick={()=>setAcademicView(true)}>← Select class</button><button className="new" onClick={addProject}><Plus size={16}/> New project</button><label className="sub-label">PROJECTS</label><input className="project-search" placeholder="Search projects" value={search} onChange={e=>setSearch(e.target.value)}/></>}{!editorScope&&projects.filter(p=>p.name.toLowerCase().includes(search.toLowerCase())).map(p=><button className={'project '+(p.id===project.id?'active':'')} key={p.id} onClick={()=>choose(p)}><BookOpen size={16}/>{p.name}</button>)}<div className="sidebar-bottom">{editorScope?'CURRENT SUBJECT ONLY':'MODULE 15 · QUALITY CHECKS'}</div></></aside><main><section className="workspace"><div id="lesson-outline" className="outline"><div className="outline-head"><strong>Weeks &amp; Topics</strong><div className="week-nav-buttons"><button type="button" title="Previous week" disabled={project.weeks.findIndex(w=>w.id===week?.id)<=0} onClick={()=>{const i=project.weeks.findIndex(w=>w.id===week?.id);if(i>0)setWid(project.weeks[i-1].id)}}>←</button><button type="button" title="Next week" disabled={project.weeks.findIndex(w=>w.id===week?.id)>=project.weeks.length-1} onClick={()=>{const i=project.weeks.findIndex(w=>w.id===week?.id);if(i<project.weeks.length-1)setWid(project.weeks[i+1].id)}}>→</button><button title="Add week" onClick={addWeek}><Plus size={18}/></button></div></div>{project?.weeks.map((w,i)=><button key={w.id} draggable className={'week '+(week?.id===w.id?'chosen':'')+(dragWeek===w.id?' dragging':'')} onDragStart={e=>{setDragWeek(w.id);e.dataTransfer.setData('text/plain',w.id)}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const id=e.dataTransfer.getData('text/plain');if(project.weeks.some(x=>x.id===id))reorderWeeks(id,w.id);setDragWeek(null)}} onDragEnd={()=>setDragWeek(null)} onClick={()=>setWid(w.id)}><small>WEEK {i+1} · {weekStarted(w)?'IN PROGRESS':'NOT STARTED'}</small><span>{w.title}</span></button>)}<button className="outline-add" onClick={addWeek}>+ Add week</button><div className="topic-tree"><div className="topic-tree-head"><strong>TOPICS IN THIS WEEK</strong><button type="button" onClick={addTopicSection}>+ Add topic</button></div><small className="topic-sync-hint">{linkedScheme?'Topic edits update this week’s Scheme of Work.':'Topic headings are part of this lesson note.'}</small>{headings.filter(h=>h.level===2).map((h,i)=><div className="topic-row" key={h.pos}>{editingTopic===h.pos?<><input aria-label="Topic title" value={topicTitle} onChange={e=>setTopicTitle(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')saveTopicTitle();if(e.key==='Escape')setEditingTopic(null)}}/><button type="button" onClick={saveTopicTitle}>Save</button><button type="button" onClick={()=>setEditingTopic(null)}>Cancel</button></>:<><button type="button" className="topic-name" onClick={()=>jumpToHeading(h.pos)}>{i+1}. {h.text||'Untitled topic'}</button><button type="button" title="Rename topic" onClick={()=>renameTopic(h.pos)}>Edit</button><button type="button" title="Move topic up" disabled={i===0} onClick={()=>moveSection(h.pos,-1)}>↑</button><button type="button" title="Move topic down" disabled={i===headings.filter(x=>x.level===2).length-1} onClick={()=>moveSection(h.pos,1)}>↓</button><button type="button" title="Remove topic" onClick={()=>removeTopic(h.pos)}>×</button></>}</div>)}</div><div className="section-tree"><strong>TOPICS &amp; SUBTOPICS</strong><small>Click to edit · arrows to move</small>{headings.map(h=><div className="section-line" key={h.pos} style={{paddingLeft:(h.level-1)*10+4}}><button title={'Jump to '+h.text} onClick={()=>jumpToHeading(h.pos)}><span className="heading-level">H{h.level}</span> {h.text||'Untitled'}</button><button title="Move section up" onClick={()=>moveSection(h.pos,-1)}>↑</button><button title="Move section down" onClick={()=>moveSection(h.pos,1)}>↓</button></div>)}</div><div className="outline-actions"><button onClick={()=>moveWeek(-1)}><ArrowUp size={15}/> Move up</button><button onClick={()=>moveWeek(1)}><ArrowDown size={15}/> Move down</button><button onClick={deleteCurrentWeek} disabled={project.weeks.length<2}><Trash2 size={15}/> Delete week</button>{deletedWeek?.projectId===project.id&&<button onClick={undoDeleteWeek}><Undo2 size={15}/> Undo delete {deletedWeek.week.title}</button>}</div></div><div className="writing">{editorScope&&project?.classId&&!project.sourceSchemeId&&<div className="editor-empty-scheme"><strong>No Scheme of Work is linked to this subject and term yet.</strong><span>You can still write and save lesson notes. Add topics with the sidebar, or return to the class to import a scheme.</span></div>}{editorScope&&project?.sourceSchemeId&&linkedScheme&&!linkedTopicCount&&<div className="editor-empty-scheme"><strong>This term scheme has no topics yet.</strong><span>Add the first topic from the sidebar. It will also be added to the Scheme of Work.</span></div>}<div ref={writingStage} className={'writing-stage document-desk'+(focusMode?' writing-focus':'')}>{recovery}
 <header className="studio-document-head">
 <button type="button" title="Return to classes and subjects" aria-label="Return to classes and subjects" onClick={async()=>{if(await flushProjectSave()){setSelectedClass(project.classId??null);setAcademicView(true)}}}>←</button>
 <div className="doc-identity"><small>{lessonContext(project)}</small><input aria-label="Week topic" value={week?.title??''} onChange={e=>patch(p=>({...p,weeks:p.weeks.map(w=>w.id===week?.id?{...w,title:e.target.value}:w)}))}/></div>
@@ -221,7 +356,7 @@ function App(){
 <button onClick={()=>{const el=writingStage.current?.querySelector<HTMLDetailsElement>('.editor-extras');if(el)el.open=!el.open}}>Curriculum and resources</button>
 <button onClick={backup}>Back up project</button><label>Restore project<input type="file" accept=".json" onChange={restoreBackup}/></label>
 <button onClick={()=>void downloadRecovery()}>Recovery drafts</button>
-{storageError&&<button onClick={()=>void flushProjectSave(true)}>Retry save</button>}
+
 {focusMode&&<button onClick={()=>void enterNativeFocus()}>Browser fullscreen</button>}
 </div></details></header>
 {showGuide&&week&&<TeacherGuide key={week.id} value={week.plan??newPlan()} onChange={updateGuide} weekTitle={week.title} onClose={()=>setShowGuide(false)}/>}

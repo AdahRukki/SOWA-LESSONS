@@ -80,15 +80,15 @@ export function repairLinkedLessonTitles(workspace,before,after){
 }
 
 // One transaction, including recoverable pre-migration snapshots.
-export async function ensureBundledCurriculum(pool){
+export async function ensureBundledCurriculum(pool,readBundle=readFile){
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
   await client.query('SELECT pg_advisory_xact_lock($1)',[93821470]);
   const marker=await client.query('SELECT 1 FROM studio_documents WHERE key=$1',[SEED_VERSION]);
   if(marker.rowCount){await client.query('COMMIT');return {installed:false,added:0,corrected:0}}
-  const seed=JSON.parse(await readFile(new URL('../dist/curriculum/initial-library.json',import.meta.url),'utf8'));
-  const {repairs}=JSON.parse(await readFile(new URL('../src/curriculumTitleCorrections.json',import.meta.url),'utf8'));
+  const seed=JSON.parse(await readBundle(new URL('../dist/curriculum/initial-library.json',import.meta.url),'utf8'));
+  const {repairs}=JSON.parse(await readBundle(new URL('../src/curriculumTitleCorrections.json',import.meta.url),'utf8'));
   if(seed.version!==1||!Array.isArray(seed.classes)||!Array.isArray(seed.sessions)||!Array.isArray(seed.subjects)||!Array.isArray(seed.schemes)||seed.schemes.length!==470||Object.keys(repairs).length!==1940)throw Error('Invalid bundled curriculum; rebuild the application');
   const existing=await client.query("SELECT value,revision FROM studio_documents WHERE key='curriculum' FOR UPDATE");
   const current=existing.rows[0]?.value??null;

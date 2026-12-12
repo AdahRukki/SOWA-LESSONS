@@ -7,3 +7,12 @@ test('separate lesson changes coexist',()=>{const first=replaceLessonContent(fix
 test('stale same-week changes are rejected',()=>{assert.equal(replaceLessonContent(fixture(),'a','w1','stale','new').status,409)});
 test('no-op does not change workspace',()=>{const v=fixture();const r=replaceLessonContent(v,'a','w1','old','old');assert.equal(r.changed,false);assert.equal(r.value,v)});
 test('unknown or duplicated lesson is rejected',()=>{assert.equal(replaceLessonContent(fixture(),'a','missing','old','new').status,404);const v=fixture();v.projects[0].weeks.push(v.projects[0].weeks[0]);assert.equal(replaceLessonContent(v,'a','w1','old','new').status,404)});
+test('a lost editor save response can be retried without a second change',()=>{
+ const original=fixture();
+ const accepted=replaceLessonContent(original,'a','w1','old','new');
+ const retry=replaceLessonContent(accepted.value,'a','w1','old','new');
+ assert.equal(retry.ok,true);
+ assert.equal(retry.changed,false);
+ assert.equal(retry.value,accepted.value);
+ assert.equal(replaceLessonContent(accepted.value,'a','w1','old','different').status,409);
+});
