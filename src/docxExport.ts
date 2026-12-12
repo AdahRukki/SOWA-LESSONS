@@ -1,4 +1,4 @@
-import {Document,Packer,Paragraph,TextRun,HeadingLevel,Table,TableRow,TableCell,WidthType,TableOfContents,AlignmentType,Header,Footer,PageNumber,ImageRun,BorderStyle,VerticalAlign} from 'docx';
+import {ExternalHyperlink,Document,Packer,Paragraph,TextRun,HeadingLevel,Table,TableRow,TableCell,WidthType,TableOfContents,AlignmentType,Header,Footer,PageNumber,ImageRun,BorderStyle,VerticalAlign} from 'docx';
 import type {PageSettings,PrintableWeek} from './DocumentSettings';
 import type {SubjectExportGroup} from './classExportSelection';
 type ExportProject={name:string;className:string;subject:string;term:string;weeks:PrintableWeek[];schemeSnapshot?:{week:number;topic:string;content:string}[]};
@@ -9,10 +9,11 @@ const run=(text:string,bold=false,italic=false)=>new TextRun({text,bold,italics:
 type RunOptions=ConstructorParameters<typeof TextRun>[0];
 type RunStyle=Exclude<RunOptions,string>;
 const colorHex=(value:string)=>{const v=value.trim();if(/^#[0-9a-f]{6}$/i.test(v))return v.slice(1).toUpperCase();if(/^#[0-9a-f]{3}$/i.test(v))return v.slice(1).split('').map(c=>c+c).join('').toUpperCase();const m=/^rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)/i.exec(v);return m?m.slice(1,4).map(n=>Math.min(255,Number(n)).toString(16).padStart(2,'0')).join('').toUpperCase():undefined};
-function inline(node:Node,inherited:RunStyle={}):TextRun[]{
+function inline(node:Node,inherited:RunStyle={}):Array<TextRun|ExternalHyperlink>{
  if(node.nodeType===Node.TEXT_NODE)return [new TextRun({...inherited,text:node.textContent||''})];
  if(!(node instanceof HTMLElement))return [];
  const tag=node.tagName.toLowerCase(),css=node.style;
+ if(tag==='a'&&/^(https?:\/\/|mailto:)/i.test(node.getAttribute('href')||''))return [new ExternalHyperlink({link:node.getAttribute('href')!,children:Array.from(node.childNodes).flatMap(child=>inline(child,{...inherited,underline:{},color:'07599E'})).filter((r):r is TextRun=>r instanceof TextRun)})];
  if(tag==='br')return [new TextRun({...inherited,break:1})];
  const style:RunStyle={...inherited};
  if(tag==='strong'||tag==='b'||Number(css.fontWeight)>=600||css.fontWeight==='bold')Object.assign(style,{bold:true});

@@ -1,0 +1,21 @@
+.document-desk,.paged-workbench{min-width:0;color:#19364a}
+.studio-document-head,.desk-tools,.sheet-status{display:flex;align-items:center;gap:8px;background:white}
+.studio-document-head{padding:10px 12px;border:1px solid #cddae4;border-bottom:none;border-radius:10px 10px 0 0;position:relative;z-index:6}
+.studio-document-head button,.desk-menu summary,.sheet-status button,.sheet-status select,.secondary-download{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:white;color:#244457;border:1px solid #cbd9e1;border-radius:6px;padding:6px 9px;min-height:34px;cursor:pointer}
+.doc-identity{min-width:0;flex:1}.doc-identity small{display:block;font-size:11px;color:#526a79;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc-identity input{display:block;width:100%;font:600 17px/1.4 system-ui;border:0;color:#183b52;background:transparent}
+.studio-document-head .desk-pdf,.desk-pdf{background:#08619d;color:white;border-color:#08619d;white-space:nowrap}
+.doc-save{font-size:12px;color:#34694e}.desk-menu{position:relative}.desk-menu summary{list-style:none;font-weight:700}.desk-menu>div{position:absolute;top:100%;right:0;width:215px;background:white;border:1px solid #cbd9e1;box-shadow:0 8px 22px #173a5224;display:grid;padding:6px;border-radius:8px;z-index:12}.desk-menu>div button,.desk-menu>div label{text-align:left;justify-content:flex-start;border:0;padding:8px}.desk-menu input{max-width:100%}
+.document-desk .editor-extras:not([open]){display:none}.document-desk .editor-sticky-tools,.staff-document .editor-sticky-tools{position:sticky;top:0;z-index:5;background:white}
+.desk-tools{flex-wrap:nowrap;overflow-x:auto;padding:6px;scrollbar-width:thin}.desk-tools>*{flex-shrink:0}
+.rich-editor-toolbar .desk-tools>.tool{border-color:transparent}.rich-editor-toolbar .desk-tools>.tool:hover{background:#eff5fa}
+.paper-viewport{background:#e6ebef;overflow-x:auto;overflow-y:clip;padding:12px 8px;scrollbar-width:thin}
+.paper-scale-box{position:relative;margin:auto}.sheet-stack{position:absolute;top:0;left:0;transform-origin:top left}
+.studio-sheet{position:relative;box-sizing:border-box;width:var(--sheet-width);height:var(--sheet-height);margin:0 0 var(--sheet-gap);background:white;box-shadow:0 1px 5px #24415a32;scroll-margin-top:70px}
+.sheet-window{position:absolute;top:var(--sheet-margin);left:var(--sheet-margin);width:var(--sheet-body-width);height:var(--sheet-body-height);overflow:clip}
+.sheet-running{position:absolute;top:calc(var(--sheet-margin) * .28);left:var(--sheet-margin);right:var(--sheet-margin);height:calc(var(--sheet-margin) * .48);display:flex;gap:12px;align-items:flex-start;justify-content:space-between;border-bottom:1px solid #b5c4cd;font:10.66px Arial,sans-serif;color:#25465a}
+.sheet-running span{text-align:right}.sheet-folio{position:absolute;bottom:calc(var(--sheet-margin) * .36);width:100%;text-align:center;color:#25465a;font:10.66px Arial,sans-serif}
+.sheet-status{position:sticky;bottom:0;z-index:4;border:1px solid #cbd9e1;padding:4px 8px;font-size:12px}.sheet-status output{white-space:nowrap}.sheet-status .paper-format{margin-left:auto}
+@media(max-width:650px){.studio-document-head{gap:4px;padding:6px}.studio-document-head .desk-pdf{font-size:12px}.doc-save{font-size:10px}.sheet-status{gap:3px}.sheet-words{display:none}.doc-identity input{font-size:14px}.rich-toolbar-panel{max-height:27vh;overflow:auto}}
+@media print{.document-desk,.sheet-status,.staff-document,.studio-account{display:none!important}}
+.studio-account{display:flex;justify-content:flex-end;position:relative;padding:3px 14px;background:#f4f7fa}.studio-account details{position:relative;z-index:12}.studio-account summary{cursor:pointer;font-size:12px;font-weight:600;color:#36526a;padding:4px 6px}.studio-account details>div{position:absolute;right:0;background:white;padding:10px;border:1px solid #ccd9e1;border-radius:8px;display:grid;gap:6px;min-width:150px}.studio-account button,.staff-save button{background:white;border:1px solid #cbd9e1;border-radius:5px;padding:5px;color:#23455a}.staff-save{display:flex;justify-content:space-between;align-items:center;padding:4px 10px;font-size:12px}

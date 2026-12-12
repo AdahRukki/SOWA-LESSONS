@@ -40,8 +40,12 @@ export const CellAppearance=Extension.create({
   cellBorderColor:{default:null,parseHTML:el=>safeColor(el.style.borderColor),renderHTML:a=>a.cellBorderColor?{style:'border-color:'+a.cellBorderColor}:{}}
  }}]}
 });
-export const PageBreak=Node.create({name:'pageBreak',group:'block',atom:true,selectable:true,parseHTML(){return [{tag:'div[data-page-break]'},{tag:'div[style*="page-break-before: always"]'}]},renderHTML(){return ['div',{'data-page-break':'true',class:'manual-page-break',contenteditable:'false'}]}});
-export const editorFormatting=[UnderlineMark,SubscriptMark,SuperscriptMark,TextAppearance,ParagraphAppearance,CellAppearance,PageBreak];
+export function insertPageBreak(editor:Editor){
+ return editor.chain().focus().insertContent([{type:'pageBreak'},{type:'paragraph'}]).run();
+}
+export const PageBreak=Node.create({name:'pageBreak',priority:1100,addKeyboardShortcuts(){return {'Mod-Enter':()=>insertPageBreak(this.editor)}},group:'block',atom:true,selectable:true,parseHTML(){return [{tag:'div[data-page-break]'},{tag:'div[style*="page-break-before: always"]'}]},renderHTML(){return ['div',{'data-page-break':'true',class:'manual-page-break',contenteditable:'false'}]}});
+const LessonLink=Mark.create({name:'lessonLink',inclusive:false,addAttributes(){return {href:{default:null}}},parseHTML(){return [{tag:'a[href]',getAttrs:el=>/^(https?:\/\/|mailto:)/i.test((el as HTMLElement).getAttribute('href')||'')?{}:false}]},renderHTML({HTMLAttributes}){return ['a',{href:HTMLAttributes.href,rel:'noopener noreferrer'},0]}});
+export const editorFormatting=[LessonLink,UnderlineMark,SubscriptMark,SuperscriptMark,TextAppearance,ParagraphAppearance,CellAppearance,PageBreak];
 export function setBlock(editor:Editor,attrs:Record<string,unknown>){
  return editor.commands.command(({state,tr,dispatch})=>{
   const {from,to,$from}=state.selection;const positions=new Set<number>();
