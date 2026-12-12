@@ -1,25 +1,47 @@
+import {DeferredView} from './DeferredView';
+import {readAcademicLibrary} from './academicStorage';
+import {errorMessage,recheckAccess} from './studioApi';
+import {SignInLink} from './useStudioLoads';
 import {preferences} from './preferences';
-import {useState,type ReactNode} from 'react';
+import {lazy,useEffect,useState,useRef,type ReactNode} from 'react';
 import ClassLessonExport from './ClassLessonExport';
 import SubjectWorkspace from './SubjectWorkspace';
 import type {ClassExportProject} from './classExportSelection';
 import SchemeEditor from './SchemeEditor';
 import AcademicLessons from './AcademicLessons';
 import ClassManager from './ClassManager';
-import CurriculumInstaller from './CurriculumInstaller';
-import TopicRepair from './TopicRepairPanel';
+const CurriculumInstaller=lazy(()=>import('./CurriculumInstaller'));
+const TopicRepair=lazy(()=>import('./TopicRepairPanel'));
 import SessionManager from './SessionManager';
 import CurriculumBackup from './CurriculumBackup';
 import LegacyMigration,{type LegacyProject} from './LegacyMigration';
 import SubjectManager from './SubjectManager';
-import SubjectOverview from './SubjectOverview';
+const SubjectOverview=lazy(()=>import('./SubjectOverview'));
 import TemplateManager from './TemplateManager';
 import {getClasses,TERMS,type ClassId,type AcademicLibrary,type SchemeOfWork,type AcademicSubject,type Term} from './academic';
 
-type Props={connection:ReactNode;library:AcademicLibrary;selected:ClassId|null;onSelect:(id:ClassId)=>void;onBack:()=>void;onOpenLegacy:()=>void;legacyCount:number;onLibraryChange:(next:AcademicLibrary)=>void;saved:boolean;saveError:string;onGenerate:(scheme:SchemeOfWork,subject:AcademicSubject)=>void;onOpenScopedEditor:(classId:ClassId,subjectId:string,term:Term)=>void;lastLesson?:{id:string;name:string};onResumeLastLesson:()=>void;legacyProjects:(LegacyProject & ClassExportProject)[];storageReady:boolean;onOpenLesson:(id:string)=>void;onMigrate:(projectId:string,classId:ClassId,subjectId:string,term:Term,sessionId:string)=>void};
+type Props={onLoaded:(library:AcademicLibrary)=>void;connection:ReactNode;library:AcademicLibrary;selected:ClassId|null;onSelect:(id:ClassId)=>void;onBack:()=>void;onOpenLegacy:()=>void;legacyCount:number;onLibraryChange:(next:AcademicLibrary)=>void;saved:boolean;saveError:string;onGenerate:(scheme:SchemeOfWork,subject:AcademicSubject)=>void;onOpenScopedEditor:(classId:ClassId,subjectId:string,term:Term)=>void;lastLesson?:{id:string;name:string};onResumeLastLesson:()=>void;legacyProjects:(LegacyProject & ClassExportProject)[];storageReady:boolean;onOpenLesson:(id:string)=>void;onMigrate:(projectId:string,classId:ClassId,subjectId:string,term:Term,sessionId:string)=>Promise<boolean>};
 type Area='classes'|'curriculum'|'settings';
 const groups=['Nursery','Primary','Junior Secondary','Senior Secondary'];
-export default function ClassHome({connection,library,selected,onSelect,onBack,onOpenLegacy,legacyCount,onLibraryChange,saved,saveError,onGenerate,onOpenScopedEditor,lastLesson,onResumeLastLesson,legacyProjects,onMigrate,onOpenLesson,storageReady}:Props){
+export default function ClassHome({onLoaded,connection,library,selected,onSelect,onBack,onOpenLegacy,legacyCount,onLibraryChange,saved,saveError,onGenerate,onOpenScopedEditor,lastLesson,onResumeLastLesson,legacyProjects,onMigrate,onOpenLesson,storageReady}:Props){
+ const [management,setManagement]=useState<{retry:()=>void;error?:string}|null>(null);
+ const preparing=useRef<AbortController|null>(null);
+ useEffect(()=>()=>preparing.current?.abort(),[]);
+ async function manage(open:()=>void,retry=false){
+  if(preparing.current)return;
+  if(!library.catalogue){open();return}
+  if(!saved){setManagement({error:'Save the pending scheme change first.',retry:()=>setManagement(null)});return}
+  const controller=preparing.current=new AbortController();
+  const again=()=>void manage(open,true);
+  setManagement({retry:again});
+  try{
+   if(retry)await recheckAccess();
+   const full=await readAcademicLibrary(controller.signal);
+   controller.signal.throwIfAborted();
+   onLoaded(full);setManagement(null);open();
+  }catch(e){if(!controller.signal.aborted)setManagement({error:errorMessage(e),retry:again})}
+  finally{preparing.current=null}
+ }
  const [area,setArea]=useState<Area>('classes');
  const [view,setView]=useState<'class'|'subject'>(()=>preferences.getItem('sowa-browse-view')==='subject'?'subject':'class');
  const switchView=(next:'class'|'subject')=>{setView(next);preferences.setItem('sowa-browse-view',next);setOpenedSubject(null);setOverviewSubject(null);onBack()};
@@ -38,23 +60,28 @@ export default function ClassHome({connection,library,selected,onSelect,onBack,o
  const viewCurriculum=(classId:string,subject:string)=>{setCurriculumFilter({classId,subject});setArea('curriculum');setTool(null);setOpenedSubject(null);onBack()};
  const enterClass=(id:ClassId)=>{setArea('classes');setOpenedSubject(null);setOverviewSubject(null);onSelect(id)};
  const back=()=>{if(openedSubject){setOpenedSubject(null);return}if(overviewSubject){setOverviewSubject(null);return}onBack()};
- const classSchemeSummary=(id:string)=>{const rows=library.schemes.filter(s=>s.classId===id&&s.sessionId===session?.id);return {schemes:rows.length,topics:rows.reduce((n,s)=>n+s.weeks.reduce((m,w)=>m+w.topics.length,0),0)}};
+ const classSchemeSummary=(id:string)=>{const rows=library.schemes.filter(s=>s.classId===id&&s.sessionId===session?.id);return {schemes:rows.length,topics:rows.reduce((n,s)=>n+(s.topicCount??s.weeks.reduce((m,w)=>m+w.topics.length,0)),0)}};
  return <div className="academic-home academic-studio">
   <header className="studio-topbar"><div className="studio-logo"><img className="studio-mark-logo" src="/assets/sowa-logo.png" alt="Seat of Wisdom Academy logo"/><div><strong>SOWA Lessons</strong><small>Curriculum &amp; Publishing Studio</small></div></div><div className="studio-topbar-right"><span>{session?.label??'No session'}</span><span className="academic-save-status" role="status">{saveError?'Save error':saved?(storageReady?'Saved to server':'Curriculum connected'):'Saving…'}</span></div></header>
   {connection}
+  {management&&<div className="studio-recovery" role={management.error?'alert':'status'}>
+   {management.error?<><p>{management.error}</p><SignInLink/><button onClick={management.retry}>Retry curriculum tools</button>
+    <button onClick={()=>setManagement(null)}>Dismiss</button></>:<p>Loading curriculum tools…</p>}
+  </div>}
+  <DeferredView label="curriculum tools">
   <nav className="studio-main-nav" aria-label="Main navigation">
    <button type="button" className={area==='classes'?'active':''} onClick={()=>go('classes')}>Classes &amp; Subjects</button>
-   <button type="button" className={area==='curriculum'?'active':''} onClick={()=>go('curriculum')}>Curriculum Import</button>
+   <button type="button" className={area==='curriculum'?'active':''} onClick={()=>manage(()=>go('curriculum'))}>Curriculum Import</button>
    <button type="button" className={area==='settings'?'active':''} onClick={()=>go('settings')}>Settings &amp; Tools</button>
   </nav>
   {area==='classes'&&<div className="class-export-select" role="group" aria-label="Browse lesson notes"><button type="button" aria-pressed={view==='class'} className={view==='class'?'active':''} onClick={()=>switchView('class')}>By class</button><button type="button" aria-pressed={view==='subject'} className={view==='subject'?'active':''} onClick={()=>switchView('subject')}>By subject</button></div>}
   {area==='settings'?<section className="studio-settings"><div className="academic-intro"><h1>Settings &amp; Tools</h1><p>Manage academic sessions, classes, backups and legacy lesson notes.</p></div><div className="studio-tool-grid">
-   <button type="button" onClick={()=>setTool('sessions')}>Academic Sessions<small>Select or create a school year</small></button>
-   <button type="button" onClick={()=>setTool('classes')}>Manage Classes<small>Rename, reorder, add or hide classes</small></button>
-   <button type="button" onClick={()=>setTool('backup')}>Backups &amp; Recovery<small>Protect or restore curriculum</small></button>
+   <button type="button" onClick={()=>manage(()=>setTool('sessions'))}>Academic Sessions<small>Select or create a school year</small></button>
+   <button type="button" onClick={()=>manage(()=>setTool('classes'))}>Manage Classes<small>Rename, reorder, add or hide classes</small></button>
+   <button type="button" onClick={()=>manage(()=>setTool('backup'))}>Backups &amp; Recovery<small>Protect or restore curriculum</small></button>
    <button type="button" onClick={()=>setTool('templates')}>Lesson Templates<small>Create and manage reusable lesson-note layouts</small></button>
    <button type="button" disabled={!storageReady} onClick={()=>setTool('migration')}>Migrate Old Lessons<small>Organize lessons made previously</small></button>
-   <button type="button" onClick={()=>setTool('repair')}>Curriculum Maintenance<small>Optional topic text corrections</small></button>
+   <button type="button" onClick={()=>manage(()=>setTool('repair'))}>Curriculum Maintenance<small>Optional topic text corrections</small></button>
    <button type="button" disabled={!storageReady} onClick={onOpenLegacy}>Open Legacy Editor<small>{storageReady?legacyCount+' saved projects':'Requires lesson notes'}</small></button>
   </div>
    {tool==='sessions'&&<SessionManager library={library} onChange={onLibraryChange} classId={selected}/>}
@@ -68,12 +95,13 @@ export default function ClassHome({connection,library,selected,onSelect,onBack,o
    <label className="studio-class-search">Find a class<input type="search" value={classQuery} onChange={e=>setClassQuery(e.target.value)} placeholder="Search classes…"/></label>{lastLesson&&<button type="button" className="resume-lesson" onClick={onResumeLastLesson}><span>Continue where you left off</span><strong>{lastLesson.name}</strong><small>Open the last lesson note you were editing</small></button>}
    {allStages.map(group=>{const visible=classes.filter(c=>c.stage===group&&c.active&&c.name.toLowerCase().includes(classQuery.trim().toLowerCase()));return visible.length?<section className="class-group" key={group}><h2>{group}</h2><div className="class-card-grid">{visible.map(c=>{const summary=classSchemeSummary(c.id);return <button type="button" key={c.id} className="academic-class-card" onClick={()=>enterClass(c.id)}><span>{c.name}</span><small>{summary.schemes} term schemes · {summary.topics} topics</small></button>})}</div></section>:null})}
   </>:<><button type="button" className="academic-back" onClick={back}>{(openedSubject||overviewSubject)?'← Back to subjects':'← All classes'}</button><div className="academic-intro"><span className="studio-eyebrow">{classInfo?.stage??'CLASS'}</span><h1>{classInfo?.name}</h1><p>{session?.label??'Academic session'} · {installed.length} active subjects</p></div>
-   {overviewSubject&&!chosenSubject?<SubjectOverview storageReady={storageReady} classId={classInfo?.id??''} subjectName={overviewSubject} library={library} lessons={legacyProjects} onOpenLesson={onOpenLesson} onGenerate={onGenerate} onEdit={(id,term)=>{setEditorTerm(term);setOverviewSubject(null);setOpenedSubject(id)}} onBrowse={name=>viewCurriculum(classInfo?.id??'',name)}/>:chosenSubject?<>{storageReady&&<AcademicLessons library={library} classId={chosenSubject.classId} subjectId={chosenSubject.id} lessons={legacyProjects} onOpen={onOpenLesson}/>}<SchemeEditor storageReady={storageReady} key={chosenSubject.id+'-'+editorTerm} initialTerm={editorTerm} library={library} subject={chosenSubject} onGenerate={onGenerate} onChange={onLibraryChange} onBack={()=>setOpenedSubject(null)}/></>:<>
+   {overviewSubject&&!chosenSubject?<SubjectOverview storageReady={storageReady} classId={classInfo?.id??''} subjectName={overviewSubject} library={library} lessons={legacyProjects} onOpenLesson={onOpenLesson} onGenerate={onGenerate} onEdit={(id,term)=>manage(()=>{setEditorTerm(term);setOverviewSubject(null);setOpenedSubject(id)})} onBrowse={name=>manage(()=>viewCurriculum(classInfo?.id??'',name))}/>:chosenSubject?<>{storageReady&&<AcademicLessons library={library} classId={chosenSubject.classId} subjectId={chosenSubject.id} lessons={legacyProjects} onOpen={onOpenLesson}/>}<SchemeEditor storageReady={storageReady} key={chosenSubject.id+'-'+editorTerm} initialTerm={editorTerm} library={library} subject={chosenSubject} onGenerate={onGenerate} onChange={onLibraryChange} onBack={()=>setOpenedSubject(null)}/></>:<>
    {classInfo&&<ClassLessonExport key={classInfo.id} library={library} classId={classInfo.id} className={classInfo.name} projects={legacyProjects} initialTerm={editorTerm} storageReady={storageReady}/>}
    <section className="class-group"><h2>Subjects in this class</h2><p className="studio-hint">Choose a term, then open a subject to go straight to its lesson-note editor. The editor will show only this class, subject, term and its weeks.</p><label className="editor-term-select">Term for lesson notes <select value={editorTerm} onChange={e=>{const value=e.target.value as Term;setEditorTerm(value);preferences.setItem('sowa-selected-term',value)}}>{TERMS.map(t=><option key={t}>{t}</option>)}</select></label>
-   {classInfo&&<SubjectManager key={classInfo.id} library={library} classId={classInfo.id} onChange={onLibraryChange} bundledNames={[]} canOpen={storageReady} onOpen={id=>onOpenScopedEditor(classInfo.id,id,editorTerm)} onBrowse={setOverviewSubject}/>} 
+   {classInfo&&<SubjectManager onManage={manage} key={classInfo.id} library={library} classId={classInfo.id} onChange={onLibraryChange} bundledNames={[]} canOpen={storageReady} onOpen={id=>onOpenScopedEditor(classInfo.id,id,editorTerm)} onBrowse={setOverviewSubject}/>}
    </section>
    </>}
   </>}
+  </DeferredView>
  </div>
 }

@@ -4,10 +4,11 @@ type Key='curriculum'|'workspace';
 const revisions=new Map<Key,number>();
 const timeout = (key:Key) => key==='workspace' ? 45000 : 15000;
 
-export async function readServer<T>(key:Key, signal?:AbortSignal, validate?:(value:T|null)=>void):Promise<T|null>{
- return studioRequest('/api/documents/'+key,{signal},timeout(key),result=>{
+export async function readServer<T>(key:Key, signal?:AbortSignal, validate?:(value:T|null)=>void,scope:'documents'|'catalogue'='documents',sameRevision=false):Promise<T|null>{
+ return studioRequest('/api/'+scope+'/'+key,{signal},timeout(key),result=>{
   if(!result || !Number.isSafeInteger(result.revision)||result.revision<0||
      (result.revision===0 ? result.value!==null : result.value==null)) throw invalidData(['Invalid '+key+' document or revision.']);
+  if(sameRevision&&revisions.get(key)!==result.revision)throw Error('The curriculum changed on the server. Reload before changing the scheme.');
   validate?.(result.value);
   // An invalid or superseded response must never advance the write baseline.
   signal?.throwIfAborted();

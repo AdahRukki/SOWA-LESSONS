@@ -1,6 +1,6 @@
 import {invalidData, studioRequest} from './studioApi';
 import {readServer,writeServer} from './serverStorage';
-import {workspaceChanges} from '../shared/workspaceChanges.mjs';
+import {applyWorkspaceChanges,workspaceChanges,type WorkspaceChange} from '../shared/workspaceChanges.mjs';
 const DB_NAME='sowa-lessons-offline';
 const STORE='documents';
 const VERSION=1;
@@ -67,6 +67,9 @@ export function validateWorkspace(value:StoredData<unknown>|null) {
 export async function readOffline<T>(signal?:AbortSignal):Promise<StoredData<T>>{
  const value=await readServer<StoredData<T>>('workspace',signal,validateWorkspace);
  signal?.throwIfAborted();
+ return adoptWorkspace(value);
+}
+export function adoptWorkspace<T>(value:StoredData<T>|null):StoredData<T>{
  if(value===null){baseline=[];provisioned=false;return {projects:[],selected:'',updatedAt:new Date().toISOString()}}
  baseline=value.projects;provisioned=true;return value;
 }
@@ -81,4 +84,16 @@ export async function writeOffline<T>(value:StoredData<T>):Promise<void>{
  if(!provisioned){await writeServer('workspace',value);provisioned=true}
  else await patchStudio('/api/workspace/changes',{changes});
  baseline=value.projects;
+}
+
+export async function restoreChanges(changes:WorkspaceChange[]){
+ if(!baseline)throw Error('Read workspace before restoring a draft.');
+ if(provisioned)return patchStudio('/api/workspace/changes',{changes});
+ // A draft from a failed first save has no server row to PATCH.
+ const applied=applyWorkspaceChanges({projects:[],selected:''},changes);
+ if(!applied.ok||!applied.changed)throw invalidData(['Review this draft before trying to restore it.']);
+ const first=applied.value as StoredData<{id:string}>;
+ validateWorkspace(first);
+ first.selected=first.projects[0]?.id??'';
+ await writeOffline(first);
 }

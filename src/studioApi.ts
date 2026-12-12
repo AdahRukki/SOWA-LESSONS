@@ -93,7 +93,7 @@ export async function studioRequest<T>(
     parent?.removeEventListener('abort',cancel);
     if (typeof window !== 'undefined') try {
       const end = performance.now();
-      const resource = session ? 'session' : path.startsWith('/api/documents/') ? path.split('/').pop() :
+      const resource = session ? 'session' : (path.startsWith('/api/documents/')||path.startsWith('/api/catalogue/')) ? path.split('/').pop() :
         path === '/api/workspace/changes' ? 'changes' : 'lesson';
       const metric = {at,requestId,resource,method:options.method??'GET',status,outcome,
         build:document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src.split('/').pop()?.split('?')[0],

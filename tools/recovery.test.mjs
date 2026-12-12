@@ -75,3 +75,16 @@ test('401 pauses subsequent requests until the same account has been confirmed',
  assert.equal(fetch.mock.callCount(),3);
  assert.equal(api.needsSignIn(),false);
 });
+
+test('recovery of a failed first lesson uses the revision-zero insert guard',async t=>{
+ const response=t.mock.method(globalThis,'fetch',async()=>reply(null,0));
+ await api.readOffline();
+ const changes=[{kind:'project',projectId:p.id,before:null,after:p}];
+ response.mock.mockImplementation(async()=>Response.json({revision:1}));
+ await api.restoreChanges(changes);
+ const [url,init]=response.mock.calls.at(-1).arguments;
+ assert.equal(url,'/api/documents/workspace');
+ assert.equal(init.method,'PUT');
+ assert.equal(JSON.parse(init.body).revision,0);
+ assert.deepEqual(JSON.parse(init.body).value.projects,[p]);
+});

@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
-import {readAcademicLibrary} from './academicStorage';
-import {readOffline,type StoredData} from './offlineStorage';
+import {readCurriculumIndex,readWorkspaceIndex} from './catalogue';
+import {type StoredData} from './offlineStorage';
 import {StudioError,errorMessage,needsSignIn,recheckAccess} from './studioApi';
 import type {AcademicLibrary} from './academic';
 import './recovery.css';
@@ -38,8 +38,8 @@ function useSection<T>(read:(signal:AbortSignal)=>Promise<T>, accept:(data:T)=>v
 // Each store is read once per successful mount. Retrying one never resets the
 // selection, revision, editor instance or save queue of the other.
 export function useStudioLoads<T>(onLibrary:(library:AcademicLibrary)=>void,onLessons:(data:StoredData<T>)=>void) {
-  const curriculum = useSection(readAcademicLibrary,onLibrary);
-  const workspace = useSection(readOffline<T>,onLessons);
+  const curriculum = useSection(readCurriculumIndex,onLibrary);
+  const workspace = useSection(readWorkspaceIndex<T>,onLessons);
   return {curriculum,workspace};
 }
 

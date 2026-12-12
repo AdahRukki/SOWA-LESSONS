@@ -4,7 +4,7 @@ import {sendDocument} from './documentResponse.mjs';
 import {requestTiming, timedQuery, requestError} from './requestTiming.mjs';
 import {initAuth,installAuth} from './auth.mjs';
 import {replaceLessonContent} from './workspace.mjs';
-import {applyWorkspaceChanges} from '../shared/workspaceChanges.mjs';
+import {installCatalogue,applyReferencedChanges,incompleteProject} from './catalogue.mjs';
 import {ensureBundledCurriculum,approveLibrary} from './curriculum.mjs';
 const {Pool}=pg;
 const {DATABASE_URL,STUDIO_ORIGIN}=process.env;
@@ -27,6 +27,7 @@ app.post('/api/curriculum/install',async(req,res)=>{
  const result=await ensureBundledCurriculum(pool);
  res.status(result.installed?201:200).json(result);
 });
+installCatalogue(app,pool);
 const allowed=new Set(['curriculum','workspace']);
 app.get('/api/documents/:key',async(req,res)=>{
  if(!allowed.has(req.params.key))return res.sendStatus(404);
@@ -43,8 +44,8 @@ app.put('/api/documents/:key',async(req,res)=>{
  if(!allowed.has(key))return res.sendStatus(404);
  if(!value||typeof value!=='object'||!Number.isSafeInteger(revision)||revision<0)return res.sendStatus(400);
  if(key==='curriculum'&&(!Array.isArray(value.classes)||!Array.isArray(value.subjects)||!Array.isArray(value.schemes)))return res.sendStatus(400);
- if(key==='workspace'&&!Array.isArray(value.projects))return res.sendStatus(400);
- if(key==='curriculum'){if(value.schemes.some(s=>!s||typeof s!=='object'))return res.sendStatus(400);value=approveLibrary(value)}
+ if(key==='workspace'&&(!Array.isArray(value.projects)||value.projects.some(incompleteProject)))return res.sendStatus(400);
+ if(key==='curriculum'){if(value.catalogue||value.schemes.some(s=>!s||s.weekCount!==undefined||!Array.isArray(s.weeks)))return res.sendStatus(400);value=approveLibrary(value)}
  const result=revision===0?await pool.query('INSERT INTO studio_documents(key,value) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING revision',[key,JSON.stringify(value)]):await pool.query('UPDATE studio_documents SET value=$2,revision=revision+1,updated_at=now() WHERE key=$1 AND revision=$3 RETURNING revision',[key,JSON.stringify(value),revision]);
  if(!result.rowCount)return res.status(409).json({error:'Another session changed this document. Export your changes before reloading.'});
  res.json(result.rows[0]);
@@ -59,7 +60,7 @@ app.patch('/api/workspace/changes',async(req,res)=>{
   const {rows}=await client.query("SELECT value,revision FROM studio_documents WHERE key='workspace' FOR UPDATE");
   const row=rows[0];
   if(!row){await client.query('ROLLBACK');return res.status(409).json({error:'Workspace not available. Reload after exporting your changes.'})}
-  const result=applyWorkspaceChanges(row.value,changes);
+  const result=applyReferencedChanges(row.value,changes);
   if(!result.ok){await client.query('ROLLBACK');return res.status(result.status).json({error:result.error})}
   if(result.changed)await client.query("UPDATE studio_documents SET value=$1,revision=revision+1,updated_at=now() WHERE key='workspace'",[JSON.stringify(result.value)]);
   await client.query('COMMIT');res.json({ok:true,revision:row.revision+(result.changed?1:0)});

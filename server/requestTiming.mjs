@@ -6,6 +6,8 @@ const resources = new Map([
   ['/api/me', 'session'],
   ['/api/documents/curriculum', 'curriculum'],
   ['/api/documents/workspace', 'workspace'],
+  ['/api/catalogue/curriculum','curriculum-directory'],
+  ['/api/catalogue/workspace','workspace-directory'],
   ['/api/workspace/changes', 'changes'],
 ]);
 function assetName() {
@@ -19,7 +21,8 @@ const asset = assetName();
 // Log only known route labels and numeric measurements. Never log URLs, headers or payloads.
 export function requestTiming(req, res, next) {
   const resource = resources.get(req.path.toLowerCase().replace(/\/+$/, '')) ??
-    (/^\/api\/lessons\/[^/]+\/weeks\/[^/]+$/.test(req.path) ? 'lesson' : null);
+    (req.path.startsWith('/api/schemes/') ? 'scheme' :
+     req.path.startsWith('/api/lessons/') ? 'lesson' : null);
   if (!resource) return next();
   const supplied = req.get('X-Request-Id');
   const requestId = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(supplied ?? '') ? supplied : randomUUID();

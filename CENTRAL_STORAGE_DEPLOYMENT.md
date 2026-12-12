@@ -36,3 +36,15 @@ Keep the previous frontend build and Nginx configuration. Export any new central
 Administrators manage the full workspace and curriculum. Editors update the content of individual existing lesson weeks through the lesson PATCH API; they cannot replace workspace documents or change curriculum. Teachers read lessons and schemes. Concurrent edits to distinct weeks are merged; conflicting edits to the same week are rejected. The administrator's full-workspace saves still use document revisions and must resolve conflicts by exporting and reloading.
 
 If migrating a pre-role user table, accounts without a role default to teacher. Provision an explicit administrator using the documented command; existing assigned roles remain unchanged. The API also defaults new accounts to teacher. If Nginx is the trusted local reverse proxy and its forwarded address headers are configured correctly, set TRUST_LOCAL_PROXY=1 to enable per-client login rate limits.
+
+## On-demand Studio rollout
+
+The on-demand branch includes the recovery changes. It uses the existing PostgreSQL documents and revision numbers. An existing installation needs no new tables, administrator provisioning or data import.
+
+1. Check for local commits and uncommitted work before updating the checkout. Preserve the previous build, its server code and any local changes.
+2. Build with `node tools/check-source.mjs` and run `node --test tools/*.test.mjs`. The browser and database checks in the build workflow use disposable data.
+3. Start the matching API before serving the new frontend. Keep the old hashed assets available while people finish open editing sessions. The older document endpoints remain compatible.
+4. Sign in and check the Network panel. The dashboard should load the two catalogue endpoints without any lesson bodies or images. The lesson list should show week titles, then the weekly endpoint should return only the selected lesson. Open History to request saved versions.
+5. Check an edit, reopening the same week from the other view, and a selected export. If rollback is necessary, restore the earlier frontend and API together. Preserve the current database and recovery drafts.
+
+The API caches only the two latest directory responses, checking the database revision before reuse. The database still stores one workspace document. Large project reads and writes can still require processing substantial portions of that document.

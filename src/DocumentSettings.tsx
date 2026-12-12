@@ -1,12 +1,16 @@
-import React,{useEffect,useMemo,useState} from 'react';
+import {prepareWeeks} from './catalogue';
+import type {ClassExportProject} from './classExportSelection';
+import {flushSync} from 'react-dom';
+import {useDetail,DetailNotice} from './useDetail';
+import React,{useMemo,useState} from 'react';
 import type {LessonPlan} from './TeacherGuide';
-import {downloadDocx} from './docxExport';
+
 import {inspectProject} from './exportPreflight';
 import type {CoverageReport} from './schemeCoverage';
 export type PageSettings={paper:'A4'|'A5'|'Letter'|'Legal';orientation:'portrait'|'landscape';fontFamily:string;fontSize:number;lineSpacing:number;marginMm:number;showGuide:boolean;showTOC:boolean};
 export const DEFAULT_SETTINGS:PageSettings={paper:'A4',orientation:'portrait',fontFamily:'Georgia',fontSize:12,lineSpacing:1.4,marginMm:18,showGuide:true,showTOC:true};
-export type PrintableWeek={id:string;title:string;content:string;plan?:LessonPlan;weekNumber?:number};
-type Props={settings:PageSettings;onChange:(value:PageSettings)=>void;project:{name:string;className:string;subject:string;term:string;weeks:PrintableWeek[];schemeSnapshot?:{week:number;topic:string;content:string}[]};coverage?:CoverageReport;currentWeekId?:string;onPrintSelection?:(weekIds:string[])=>void};
+export type PrintableWeek={deferredWeek?:string;id:string;title:string;content:string;plan?:LessonPlan;weekNumber?:number};
+type Props={settings:PageSettings;onChange:(value:PageSettings)=>void;project:ClassExportProject;coverage?:CoverageReport;currentWeekId?:string;onPrintSelection?:(weekIds:string[],project:ClassExportProject)=>void};
 export function DocumentSettings({settings,onChange,project,coverage,currentWeekId,onPrintSelection}:Props){
  const [showPreview,setShowPreview]=useState(false);
  const [exporting,setExporting]=useState(false);
@@ -15,12 +19,42 @@ export function DocumentSettings({settings,onChange,project,coverage,currentWeek
  const [exportScope,setExportScope]=useState<'all'|'current'|'selected'>('all');
  const [selectedWeekIds,setSelectedWeekIds]=useState<string[]>(()=>project.weeks.map(w=>w.id));
  const selectedPrintIds=useMemo(()=>exportScope==='current'?[currentWeekId??project.weeks[0]?.id].filter(Boolean) as string[]:exportScope==='selected'?selectedWeekIds:project.weeks.map(w=>w.id),[exportScope,currentWeekId,selectedWeekIds,project.weeks]);
- useEffect(()=>{onPrintSelection?.(selectedPrintIds)},[onPrintSelection,selectedPrintIds]);
-
- const exportProject={...project,weeks:project.weeks.filter(w=>selectedPrintIds.includes(w.id)).map(w=>({...w,weekNumber:project.weeks.findIndex(x=>x.id===w.id)+1})),schemeSnapshot:project.schemeSnapshot?.filter(row=>selectedPrintIds.includes(project.weeks[row.week-1]?.id??''))};
- const issues=inspectProject(exportProject,settings);
+ const missing=project.weeks.filter(w=>w.deferredWeek&&selectedPrintIds.includes(w.id));
+ const preview=useDetail((showPreview||showChecks)&&missing.length?JSON.stringify([project.id,missing.map(w=>w.id)]):null,
+  signal=>prepareWeeks(project,selectedPrintIds,undefined,signal));
+ const prepared={...project,weeks:project.weeks.map(w=>w.deferredWeek&&preview.data?
+  preview.data.weeks.find(item=>item.id===w.id)??w:w)};
+ function selection(full:ClassExportProject){
+  return {...full,weeks:full.weeks.flatMap((w,i)=>selectedPrintIds.includes(w.id)?[{...w,weekNumber:i+1}]:[]),
+   schemeSnapshot:full.schemeSnapshot?.filter(row=>selectedPrintIds.includes(full.weeks[row.week-1]?.id??''))};
+ }
+ const ready=!missing.length||!!preview.data;
+ const exportProject=selection(prepared);
+ const issues=ready?inspectProject(exportProject,settings):[];
  const coverageWarning=coverage&&coverage.missing.length?coverage.missing.length+' scheme items are not mentioned in the lesson notes. Review coverage before exporting.':'';
- async function exportFile(format:'pdf'|'word'){if(!exportProject.weeks.length){setExportMessage('Select at least one week to export.');return}const errors=issues.filter(x=>x.severity==='error');if(errors.length){setShowChecks(true);setExportMessage('Fix required export errors before downloading.');return}setExporting(true);setExportMessage('');try{if(format==='pdf'){const {downloadProjectPdf}=await import('./pdfExport');await downloadProjectPdf(exportProject,settings,setExportMessage);setExportMessage('PDF downloaded.');return}const result=await downloadDocx(exportProject,settings);setExportMessage(result.warnings.length?result.warnings.join(' '):'Word document generated.')}catch(e){setExportMessage('Export failed: '+(e instanceof Error?e.message:String(e)))}finally{setExporting(false)}}
+ async function exportFile(format:'pdf'|'word'|'print'){
+  if(exporting)return;
+  if(!exportProject.weeks.length){setExportMessage('Select at least one week to export.');return}
+  setExporting(true);setExportMessage('');
+  try{
+   const full=await prepareWeeks(prepared,selectedPrintIds,setExportMessage);
+   const output=selection(full);
+   const errors=inspectProject(output,settings).filter(x=>x.severity==='error');
+   if(errors.length){setShowChecks(true);setExportMessage('Fix required export errors before downloading.');return}
+   if(format==='print'){
+    flushSync(()=>onPrintSelection?.(selectedPrintIds,full));
+    window.print();setExportMessage('');return;
+   }
+   if(format==='pdf'){
+    const {downloadProjectPdf}=await import('./pdfExport');
+    await downloadProjectPdf(output,settings,setExportMessage);setExportMessage('PDF downloaded.');return;
+   }
+   const {downloadDocx}=await import('./docxExport');
+   const result=await downloadDocx(output,settings);
+   setExportMessage(result.warnings.length?result.warnings.join(' '):'Word document generated.');
+  }catch(e){setExportMessage('Export failed. '+(e instanceof Error?e.message:String(e)))}
+  finally{setExporting(false)}
+ }
  function set<K extends keyof PageSettings>(key:K,value:PageSettings[K]){onChange({...settings,[key]:value})}
  return <section className="print-settings"><div className="print-settings-title"><div><strong>Document-wide Formatting</strong><p>These settings apply to every week when printing. Original lesson text stays unchanged.</p></div><button onClick={()=>setShowPreview(v=>!v)}>{showPreview?'Hide':'Show'} contents preview</button></div>
  <div className="print-settings-grid">
@@ -34,8 +68,9 @@ export function DocumentSettings({settings,onChange,project,coverage,currentWeek
  <div className="print-checks"><label><input type="checkbox" checked={settings.showGuide} onChange={e=>set('showGuide',e.target.checked)}/> Include teacher's guide</label><label><input type="checkbox" checked={settings.showTOC} onChange={e=>set('showTOC',e.target.checked)}/> Include contents page</label></div>
  {coverageWarning&&<p role="status" className="export-message">{coverageWarning}</p>}
  <div className="export-scope"><label>Export scope<select value={exportScope} onChange={e=>setExportScope(e.target.value as typeof exportScope)}><option value="all">Whole subject and term</option><option value="current">Current week only</option><option value="selected">Choose weeks</option></select></label>{exportScope==='selected'&&<div className="export-week-list">{project.weeks.map((w,i)=><label key={w.id}><input type="checkbox" checked={selectedWeekIds.includes(w.id)} onChange={e=>setSelectedWeekIds(ids=>e.target.checked?[...ids,w.id]:ids.filter(id=>id!==w.id))}/>Week {i+1}: {w.title}</label>)}</div>}</div>
- {showPreview&&<div className="toc-preview"><strong>Preview · {exportProject.weeks.length} week(s)</strong>{exportProject.weeks.map((w,i)=><article className="export-week-preview" key={w.id}><b>Week {w.weekNumber}: {w.title}</b><div dangerouslySetInnerHTML={{__html:w.content}}/></article>)}<small>Preview shows lesson content and week selection. Final page breaks can vary between Word and browser PDF.</small></div>}
- <button type="button" className="preflight-button" onClick={()=>setShowChecks(v=>!v)}>{showChecks?'Hide':'Run'} export checks ({issues.length})</button>{showChecks&&<div className="preflight-results">{issues.length===0?<p>No export issues detected by basic checks. Inspect the finished Word/PDF manually.</p>:issues.map((issue,i)=><p key={i}><strong>{issue.severity.toUpperCase()}{issue.week?' · Week '+issue.week:''}</strong> — {issue.message}</p>)}</div>}<div className="export-actions"><button className="print-action" type="button" onClick={()=>void exportFile('pdf')} disabled={exporting}>{exporting?'Preparing…':'Download PDF'}</button><button type="button" onClick={()=>void exportFile('word')} disabled={exporting}>{exporting?"Creating Word file…":"Download Word (.docx)"}</button><button className="print-action" type="button" onClick={()=>window.print()}>Print</button></div>{exportMessage&&<p role="status" className="export-message">{exportMessage}</p>}
+ <DetailNotice label="selected weeks" request={preview}/>
+ {ready&&showPreview&&<div className="toc-preview"><strong>Preview · {exportProject.weeks.length} week(s)</strong>{exportProject.weeks.map((w,i)=><article className="export-week-preview" key={w.id}><b>Week {w.weekNumber}: {w.title}</b><div dangerouslySetInnerHTML={{__html:w.content}}/></article>)}<small>Preview shows lesson content and week selection. Final page breaks can vary between Word and browser PDF.</small></div>}
+ <button type="button" className="preflight-button" onClick={()=>setShowChecks(v=>!v)}>{showChecks?'Hide':'Run'} export checks{ready?' ('+issues.length+')':''}</button>{ready&&showChecks&&<div className="preflight-results">{issues.length===0?<p>No export issues detected by basic checks. Inspect the finished Word/PDF manually.</p>:issues.map((issue,i)=><p key={i}><strong>{issue.severity.toUpperCase()}{issue.week?' · Week '+issue.week:''}</strong> — {issue.message}</p>)}</div>}<div className="export-actions"><button className="print-action" type="button" onClick={()=>void exportFile('pdf')} disabled={exporting}>{exporting?'Preparing…':'Download PDF'}</button><button type="button" onClick={()=>void exportFile('word')} disabled={exporting}>{exporting?"Creating Word file…":"Download Word (.docx)"}</button><button className="print-action" type="button" disabled={exporting} onClick={()=>void exportFile('print')}>Print</button></div>{exportMessage&&<p role="status" className="export-message">{exportMessage}</p>}
  <p className="print-disclaimer">Export the current week, selected weeks, or the whole subject and term.  Word export preserves editable text, headings and tables. For Word contents page numbers, update the table of contents in Microsoft Word.</p>
  </section>
 }

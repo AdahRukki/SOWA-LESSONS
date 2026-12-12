@@ -1,14 +1,14 @@
 import {getClasses,type AcademicLibrary,type ClassId,type Term} from './academic';
 import type {PrintableWeek} from './DocumentSettings';
-export type ClassExportProject={id:string;name:string;className:string;subject:string;term:string;sessionId?:string;classId?:ClassId;subjectId?:string;sourceSchemeId?:string;weeks:PrintableWeek[];schemeSnapshot?:{week:number;topic:string;content:string}[]};
+export type ClassExportProject={id:string;name:string;className:string;subject:string;term:string;sessionId?:string;classId?:ClassId;subjectId?:string;sourceSchemeId?:string;weekCount?:number;weeks:PrintableWeek[];schemeSnapshot?:{week:number;topic:string;content:string}[]};
 export type SubjectExportGroup={id:string;name:string;projects:ClassExportProject[]};
-const normalize=(value:string)=>value.trim().toLowerCase();
+const normalize=(value:string)=>(value??'').trim().toLowerCase();
 export function classExportGroups(library:AcademicLibrary,projects:ClassExportProject[],classId:ClassId,className:string,sessionId:string,term:Term):SubjectExportGroup[]{
  const subjects=library.subjects.filter(s=>s.classId===classId&&s.active).sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name));
  const groups=subjects.map(s=>({id:s.id,name:s.name,projects:[] as ClassExportProject[]}));
  const schemes=new Map(library.schemes.map(s=>[s.id,s]));
  for(const project of projects){
-  if(project.id==='demo'||project.term!==term||!project.weeks.length)continue;
+  if(project.id==='demo'||project.term!==term||!(project.weekCount??project.weeks.length))continue;
   const source=project.sourceSchemeId?schemes.get(project.sourceSchemeId):undefined;
   // Never infer a session from an unclassified document.
   if((project.sessionId??source?.sessionId)!==sessionId)continue;

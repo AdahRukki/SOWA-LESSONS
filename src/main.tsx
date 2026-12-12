@@ -1,31 +1,19 @@
+import {DeferredView} from './DeferredView';
 import {preferences} from './preferences';
 import {AuthGate} from './AuthGate';
 import {StudioSkeleton} from './StudioSkeleton';
 import React,{useEffect,useRef,useState,useMemo} from 'react';
 import {createRoot} from 'react-dom/client';
-import {useEditor} from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
-import {LayoutImage} from './LayoutImage';
-import ImageLayoutControls from './ImageLayoutControls';
-import EditorToolbar from './EditorToolbar';
-import PagedEditor from './PagedEditor';
 import {lessonHeading,lessonContext} from './paperLayout';
 import {WeekPdfButton} from './WeekPdfButton';
 import './editorDesk.css';
-import {editorFormatting,addRevision,type Revision} from './EditorFormatting';
-import {Figure} from './Figure';
-import Table from '@tiptap/extension-table';
-import TableRow from '@tiptap/extension-table-row';
-import TableHeader from '@tiptap/extension-table-header';
-import TableCell from '@tiptap/extension-table-cell';
 import {BookOpen,Plus,Trash2,Download,ImagePlus,Save,Wifi,WifiOff,Table2,ArrowUp,ArrowDown,Undo2,Redo2,Maximize2,Minimize2} from 'lucide-react';
 import './style.css';
 import TeacherGuide,{newPlan,type LessonPlan} from './TeacherGuide';
 import ChatGPTBridge from './ChatGPTBridge';
 import IllustrationLibrary,{type Illustration} from './IllustrationLibrary';
 import {DocumentSettings,PrintableDocument,DEFAULT_SETTINGS,type PageSettings} from './DocumentSettings';
-import {applyWorkspaceChanges} from '../shared/workspaceChanges.mjs';
-import {writeOffline,workspaceDraft,pendingChanges,validateWorkspace,type StoredData} from './offlineStorage';
+import {adoptWorkspace,restoreChanges,writeOffline,workspaceDraft,pendingChanges,validateWorkspace,type StoredData} from './offlineStorage';
 import {DraftWarning,PreviousDrafts,downloadJson,readDrafts,useDraft,type CurriculumDraft} from './recovery';
 import {useStudioLoads,LoadNotice,SignInLink} from './useStudioLoads';
 import {errorMessage,recheckAccess} from './studioApi';
@@ -37,14 +25,26 @@ import SchemeReference from './SchemeReference';
 import LessonTemplatePicker from './LessonTemplatePicker';
 import {checkSchemeCoverage} from './schemeCoverage';
 import {writeAcademicLibrary} from './academicStorage';
-type Week={id:string;title:string;content:string;revisions?:Revision[];plan?:LessonPlan;illustrations?:Illustration[];sourceWeekId?:string;sourceSchemeId?:string};
-type Project={id:string;name:string;className:string;subject:string;term:string;weeks:Week[];sessionId?:string;classId?:ClassId;subjectId?:string;sourceSchemeId?:string;schemeSnapshot?:{week:number;topic:string;content:string}[]};
+import {addRevision,type Revision} from './revisions';
+import type {Editor} from '@tiptap/react';
+import {readProject,readLesson,readScheme,projectHeader,type WeekReference,type ProjectReference} from './catalogue';
+import {useDetail,DetailNotice} from './useDetail';
+import {LessonPreview,type Preview} from './LessonPreview';
+import {classExportGroups} from './classExportSelection';
+const LessonRuntime=React.lazy(()=>import('./LessonRuntime'));
+const PagedEditor=React.lazy(()=>import('./PagedEditor'));
+const ImageLayoutControls=React.lazy(()=>import('./ImageLayoutControls'));
+const EditorToolbar=React.lazy(()=>import('./EditorToolbar'));
+type Week=WeekReference & {id:string;title:string;content:string;revisions?:Revision[];plan?:LessonPlan;illustrations?:Illustration[];sourceWeekId?:string;sourceSchemeId?:string};
+type Project=ProjectReference & {id:string;name:string;className:string;subject:string;term:string;weeks:Week[];sessionId?:string;classId?:ClassId;subjectId?:string;sourceSchemeId?:string;schemeSnapshot?:{week:number;topic:string;content:string}[]};
 const selectedKey='sowa-lessons-module3-selected';
 const weekKey=(projectId:string)=>'sowa-lessons-last-week-'+projectId;
 const uid=()=>crypto.randomUUID();
-function collectHeadings(editor:NonNullable<ReturnType<typeof useEditor>>){const items:{level:number;text:string;pos:number}[]=[];editor.state.doc.descendants((node,pos)=>{if(node.type.name==='heading')items.push({level:node.attrs.level,text:node.textContent,pos})});return items}
+function collectHeadings(editor:Editor){const items:{level:number;text:string;pos:number}[]=[];editor.state.doc.descendants((node,pos)=>{if(node.type.name==='heading')items.push({level:node.attrs.level,text:node.textContent,pos})});return items}
 function nextBoundary(h:{level:number;pos:number}[],i:number,size:number){for(let j=i+1;j<h.length;j++)if(h[j].level<=h[i].level)return h[j].pos;return size}
 function App(){
+ const [preview,setPreview]=useState<Preview|null>(null);
+ const [restoring,setRestoring]=useState(false);
  const [projects,setProjects]=useState<Project[]>([]);
  const [academicView,setAcademicView]=useState(true);
  const [editorScope,setEditorScope]=useState(false);
@@ -88,7 +88,8 @@ function App(){
  const [showIllustrations,setShowIllustrations]=useState(false);
  const [showFormatting,setShowFormatting]=useState(false);
  const [formatSettings,setFormatSettings]=useState<PageSettings>(DEFAULT_SETTINGS);
- const [printWeekIds,setPrintWeekIds]=useState<string[]|undefined>(undefined);
+ const [printSnapshot,setPrintSnapshot]=useState<{project:Project;ids:string[]}|null>(null);
+ useEffect(()=>{const clear=()=>setPrintSnapshot(null);window.addEventListener('afterprint',clear);return()=>window.removeEventListener('afterprint',clear)},[]);
  const [dragWeek,setDragWeek]=useState<string|null>(null);
  const [deletedWeek,setDeletedWeek]=useState<{projectId:string;week:Week;index:number}|null>(null);
  const [editingTopic,setEditingTopic]=useState<number|null>(null);
@@ -138,20 +139,60 @@ function App(){
  const academicLibraryRef=useRef(academicLibrary);
  const project=projects.find(p=>p.id===pid)??projects[0];
  const week=project?.weeks.find(w=>w.id===wid)??project?.weeks[0];
- const linkedScheme=academicLibrary?.schemes.find(s=>s.id===project?.sourceSchemeId);
+ const needsLesson=!academicView&&!preview&&project&&(project.weekCount!==undefined||!!week?.deferredWeek);
+ const clean=projects===persistedProjects.current;
+ // Release embedded images and lesson text on returning to the dashboard.
+ // Keep the local edit and its recovery draft intact until a save is confirmed.
+ useEffect(()=>{
+  if(!academicView||!clean||!projects.some(p=>p.weekCount===undefined))return;
+  const directory=projects.map(p=>p.weekCount===undefined?projectHeader(p):p);
+  adoptWorkspace({projects:directory,selected:pid,updatedAt:''});
+  persistedProjects.current=directory;
+  setProjects(directory);setWid('');setDeletedWeek(null);
+ },[academicView,clean,projects,pid]);
+ const selection=useDetail(needsLesson&&clean?JSON.stringify([project.id,project.weekCount!==undefined,wid]):null,async signal=>{
+  if(project.weekCount!==undefined){
+   const next=await readProject<Project>(project.id,signal);
+   const requested=wid||preferences.getItem(weekKey(next.id));
+   const active=next.weeks.find(w=>w.id===requested)??next.weeks[0];
+   return {next,weekId:active?.id??''};
+  }
+  const loaded=await readLesson<Week>(project.id,week.id,signal);
+  return {next:{...project,weeks:project.weeks.map(w=>w.id===loaded.id?loaded:w)},weekId:loaded.id};
+ });
+ useEffect(()=>{
+  if(!selection.data||!needsLesson||!clean)return;
+  const {next,weekId}=selection.data;
+  const hydrated=projects.map(p=>p.id===next.id?next:p.weekCount===undefined?projectHeader(p):p);
+  // A read changes both sides of the diff together. Never acknowledge a dirty edit here.
+  adoptWorkspace({projects:hydrated,selected:next.id,updatedAt:''});
+  persistedProjects.current=hydrated;
+  setProjects(hydrated);setWid(weekId);setSaved(true);
+ },[selection.data,clean,needsLesson,projects]);
+ const header=academicLibrary?.schemes.find(s=>s.id===project?.sourceSchemeId);
+ const schemeDetail=useDetail(!academicView&&!preview&&header?.weekCount!==undefined?header.id:null,
+  signal=>readScheme(header!,academicLibrary!,signal));
+ const linkedScheme=header?.weekCount===undefined?header:schemeDetail.data;
  const linkedTopicCount=linkedScheme?.weeks.reduce((count,w)=>count+w.topics.length,0)??0;
  const scopedSubjects=editorScope&&project?.classId?academicLibrary?.subjects.filter(s=>s.classId===project.classId&&s.active).sort((a,b)=>a.order-b.order)??[]:[];
  const scopedSubjectIndex=scopedSubjects.findIndex(s=>s.id===project?.subjectId);
  projectsRef.current=projects;academicLibraryRef.current=academicLibrary;
- useEffect(()=>{setPrintWeekIds(project?.weeks.map(w=>w.id)??[])},[project?.id]);
+ useEffect(()=>{setPrintSnapshot(null);setEditingTopic(null)},[project?.id,week?.id]);
  selectionRef.current={pid:project?.id??'',wid:week?.id??''};
- const editor=useEditor({extensions:[StarterKit.configure({heading:{levels:[1,2,3,4]}}),LayoutImage.configure({allowBase64:true}),Figure,Table.configure({resizable:true}),TableRow,TableHeader,TableCell,...editorFormatting],content:week?.content??'',editorProps:{attributes:{class:'lesson-body',spellcheck:'true'}},onUpdate:({editor})=>{
+ const [activeEditor,setActiveEditor]=useState<{key:string;editor:Editor}|null>(null);
+ const editorKey=JSON.stringify([project?.id,week?.id]);
+ const editor=activeEditor?.key===editorKey?activeEditor.editor:null;
+ const editorReady=React.useCallback((instance:Editor|null)=>{
+  setActiveEditor(instance?{key:editorKey,editor:instance}:null);
+  setHeadings(instance?collectHeadings(instance):[]);
+ },[editorKey]);
+ function onEditorUpdate(editor:Editor){
+  if(editor.isDestroyed||week?.deferredWeek||project?.weekCount!==undefined)return;
   setHeadings(collectHeadings(editor));const html=editor.getHTML(),projectId=selectionRef.current.pid,weekId=selectionRef.current.wid;const currentProject=projectsRef.current.find(p=>p.id===projectId);const currentWeek=currentProject?.weeks.find(w=>w.id===weekId);const topicTitles:string[]=[];editor.state.doc.descendants(node=>{if(node.type.name==='heading'&&node.attrs.level===2)topicTitles.push(node.textContent.trim())});
   if(currentProject&&currentWeek&&currentWeek.content!==html){const priorHeadings=Array.from(new DOMParser().parseFromString(currentWeek.content,'text/html').querySelectorAll('h2')).map(node=>node.textContent?.trim()??'');const headingsChanged=priorHeadings.length!==topicTitles.length||priorHeadings.some((title,i)=>title!==topicTitles[i]);const oldRows=currentProject.schemeSnapshot?.filter(row=>row.week===(currentProject.weeks.findIndex(w=>w.id===weekId)+1))??[];const otherRows=currentProject.schemeSnapshot?.filter(row=>row.week!==(currentProject.weeks.findIndex(w=>w.id===weekId)+1))??[];const snapshot=headingsChanged&&currentProject.schemeSnapshot?[...otherRows,...topicTitles.filter(Boolean).map((topic,i)=>({week:currentProject.weeks.findIndex(w=>w.id===weekId)+1,topic,content:oldRows[i]?.content??''}))]:currentProject.schemeSnapshot;const updatedProject={...currentProject,schemeSnapshot:snapshot,weeks:currentProject.weeks.map(w=>w.id===weekId?{...w,content:html,revisions:!w.revisions?.length||Date.now()-Date.parse(w.revisions[0].at)>300000?addRevision(w.revisions,w.content):w.revisions}:w)};projectsRef.current=projectsRef.current.map(p=>p.id===projectId?updatedProject:p);setProjects(prev=>prev.map(p=>p.id===projectId?updatedProject:p));
-   const library=academicLibraryRef.current;const scheme=library?.schemes.find(s=>s.id===currentProject.sourceSchemeId);const schemeWeek=scheme?.weeks.find(w=>w.id===currentWeek.sourceWeekId);if(headingsChanged&&library&&scheme&&schemeWeek&&!topicTitles.some(title=>!title)){const existing=schemeWeek.topics;const same=existing.length===topicTitles.length&&existing.every((topic,i)=>topic.title===topicTitles[i]&&topic.order===i+1);if(!same){const used=new Set<string>();const topics=topicTitles.map((title,i)=>{const previous=existing.find(item=>item.title===title&&!used.has(item.id))??existing[i];if(previous){used.add(previous.id);return {...previous,title,order:i+1}}return {id:uid(),title,subtopics:[],learningObjectives:[],contentOutline:[],activities:[],resources:[],order:i+1}});const next={...library,schemes:library.schemes.map(item=>item.id===scheme.id?{...item,status:'approved' as const,approvedAt:new Date().toISOString(),updatedAt:new Date().toISOString(),weeks:item.weeks.map(w=>w.id===schemeWeek.id?{...w,topics}:w)}:item)};academicLibraryRef.current=next;academicRevision.current+=1;setAcademicLibrary({...next,schemes:next.schemes.map(s=>s.status==='approved'&&s.approvedAt?s:{...s,status:'approved',approvedAt:s.approvedAt??new Date().toISOString()})});setAcademicDirty(true);setAcademicSaved(false)}}}
- }});
- useEffect(()=>{if(editor && week && editor.getHTML()!==week.content)editor.commands.setContent(week.content,false)},[editor,week?.id,project?.id]);
- useEffect(()=>{if(!storageReady)return;if(pid)preferences.setItem(selectedKey,pid);if(pid&&wid)preferences.setItem(weekKey(pid),wid)},[pid,wid,storageReady]);
+   const library=academicLibraryRef.current;const scheme=linkedScheme;const schemeWeek=scheme?.weeks.find(w=>w.id===currentWeek.sourceWeekId);if(headingsChanged&&library&&scheme&&schemeWeek&&!topicTitles.some(title=>!title)){const existing=schemeWeek.topics;const same=existing.length===topicTitles.length&&existing.every((topic,i)=>topic.title===topicTitles[i]&&topic.order===i+1);if(!same){const used=new Set<string>();const topics=topicTitles.map((title,i)=>{const previous=existing.find(item=>item.title===title&&!used.has(item.id))??existing[i];if(previous){used.add(previous.id);return {...previous,title,order:i+1}}return {id:uid(),title,subtopics:[],learningObjectives:[],contentOutline:[],activities:[],resources:[],order:i+1}});const next={...library,schemes:library.schemes.map(item=>item.id===scheme.id?{...scheme,status:'approved' as const,approvedAt:new Date().toISOString(),updatedAt:new Date().toISOString(),weeks:scheme.weeks.map(w=>w.id===schemeWeek.id?{...w,topics}:w)}:item)};academicLibraryRef.current=next;academicRevision.current+=1;setAcademicLibrary(next);setAcademicDirty(true);setAcademicSaved(false)}}}
+ }
+ useEffect(()=>{if(!storageReady)return;if(pid)preferences.setItem(selectedKey,pid);if(!academicView&&pid&&wid)preferences.setItem(weekKey(pid),wid)},[pid,wid,storageReady]);
  async function persistProjects(snapshot:Project[],selected:string,manual=false){
   if(snapshot===persistedProjects.current)return;
   const value={projects:snapshot,selected,updatedAt:new Date().toISOString()};
@@ -191,31 +232,47 @@ function App(){
  },[academicLibrary,academicDirty,academicError]);
  useEffect(()=>{const on=()=>setOnline(navigator.onLine);addEventListener('online',on);addEventListener('offline',on);return()=>{removeEventListener('online',on);removeEventListener('offline',on)}},[]);
  function patch(mut:(p:Project)=>Project){setProjects(xs=>xs.map(p=>p.id===project.id?mut(p):p))}
+ async function selectWeek(id:string){
+  if(id===week?.id)return;
+  if(!clean&&!await flushProjectSave())return;
+  setWid(id);
+ }
  function choose(p:Project){setPid(p.id);setWid(p.weeks[0]?.id??'')}
- function openScopedEditor(classId:ClassId,subjectId:string,term:Term){
+ function openScopedEditor(classId:ClassId,subjectId:string,term:Term,create=false,source?:SchemeOfWork){
   if(!academicLibrary||!storageReady)return;
   const subject=academicLibrary.subjects.find(s=>s.id===subjectId&&s.classId===classId);
   const session=academicLibrary.sessions.find(s=>s.active)??academicLibrary.sessions[0];
   if(!subject||!session)return;
-  const existing=projects.find(p=>p.sessionId===session.id&&p.classId===classId&&p.subjectId===subjectId&&p.term===term);
+  const cls=classById(classId,academicLibrary);
+  const matches=classExportGroups(academicLibrary,projects,classId,cls?.name??classId,session.id,term)
+   .find(g=>g.id===subject.id)?.projects;
+  const existing=projects.find(p=>p.sessionId===session.id&&p.classId===classId&&p.subjectId===subjectId&&p.term===term)
+   ??projects.find(p=>matches?.some(item=>item.id===p.id));
   let target=existing;
   if(!target){
-   const scheme=academicLibrary.schemes.find(s=>s.sessionId===session.id&&s.classId===classId&&s.subjectId===subjectId&&s.term===term);
+   if(!create){
+    const scheme=academicLibrary.schemes.find(s=>s.sessionId===session.id&&s.classId===classId&&s.subjectId===subjectId&&s.term===term);
+    setSelectedClass(classId);setPreview({subject,term,scheme});return;
+   }
+   const scheme=source?.weeks.length?source:undefined;
    target=scheme?{...documentFromScheme(scheme,subject,academicLibrary),classId,subjectId}: {
     id:uid(),name:classById(classId,academicLibrary)?.name+' — '+subject.name+' — '+term,className:classById(classId,academicLibrary)?.name??classId,subject:subject.name,term,sessionId:session.id,classId,subjectId,weeks:[{id:uid(),title:'Week 1',content:'<h2>Week 1</h2><p>Start writing this lesson note.</p>'}]
    };
    setProjects(prev=>[...prev,target!]);
   }
-  setSelectedClass(classId);setPid(target.id);const remembered=preferences.getItem(weekKey(target.id));setWid(target.weeks.some(w=>w.id===remembered)?remembered!:target.weeks[0]?.id??'');setEditorScope(true);setAcademicView(false);
+  setPreview(null);setSelectedClass(classId);setPid(target.id);const remembered=preferences.getItem(weekKey(target.id));setWid(target.weeks.some(w=>w.id===remembered)?remembered!:target.weeks[0]?.id??'');setEditorScope(true);setAcademicView(false);
  }
- function migrateLegacy(id:string,classId:ClassId,subjectId:string,term:Term,sessionId:string){
-  if(!storageReady)return;
-  const original=projects.find(p=>p.id===id);
+ async function migrateLegacy(id:string,classId:ClassId,subjectId:string,term:Term,sessionId:string){
+  if(!storageReady)return false;
+  let original=projects.find(p=>p.id===id);
+  if(original?.weekCount!==undefined||original?.weeks.some(w=>w.deferredWeek||w.revisions?.some(r=>r.deferredRevision))){
+   original=await readProject<Project>(id,undefined,'full');
+  }
   const subject=academicLibrary?.subjects.find(x=>x.id===subjectId&&x.classId===classId);
   const cls=academicLibrary?getClasses(academicLibrary).find(x=>x.id===classId):undefined;
-  if(!original||!subject||!cls||!academicLibrary?.sessions.some(x=>x.id===sessionId))return;
+  if(!original||!subject||!cls||!academicLibrary?.sessions.some(x=>x.id===sessionId))return false;
   const copy:Project={...original,id:uid(),name:cls.name+' — '+subject.name+' — '+term+' (migrated)',className:cls.name,subject:subject.name,term,sessionId,classId,subjectId,sourceSchemeId:undefined,weeks:original.weeks.map(w=>({...w,id:uid(),sourceWeekId:undefined,sourceSchemeId:undefined}))};
-  setProjects(xs=>[...xs,copy]);setPid(copy.id);setWid(copy.weeks[0]?.id||'');
+  setProjects(xs=>[...xs,copy]);setPid(copy.id);setWid(copy.weeks[0]?.id||'');return true;
  }
  function addProject(){const name=prompt('Project name (e.g., Basic 4 Mathematics)');if(!name?.trim())return;const p:Project={id:uid(),name:name.trim(),className:'Basic 3',subject:'',term:'First Term',weeks:[{id:uid(),title:'New topic',content:'<h2>New topic</h2><p>Start writing here.</p>'}]};setProjects(xs=>[...xs,p]);choose(p)}
  function addWeek(){const w={id:uid(),title:'New topic',content:'<h2>New topic</h2><p>Type your lesson here.</p>'};patch(p=>({...p,weeks:[...p.weeks,w]}));setWid(w.id)}
@@ -229,7 +286,7 @@ function App(){
  function moveWeek(delta:number){const i=project.weeks.findIndex(x=>x.id===week?.id),j=i+delta;if(i<0||j<0||j>=project.weeks.length)return;patch(p=>{const weeks=[...p.weeks];[weeks[i],weeks[j]]=[weeks[j],weeks[i]];return {...p,weeks}})}
  async function moveSubject(delta:number){const next=scopedSubjects[scopedSubjectIndex+delta];if(next&&project?.classId&&await flushProjectSave())openScopedEditor(project.classId,next.id,project.term as Term)}
  async function jumpSubject(subjectId:string){if(project?.classId&&subjectId!==project.subjectId&&await flushProjectSave())openScopedEditor(project.classId,subjectId,project.term as Term)}
- function weekStarted(item:Week){let text=item.content.replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();for(const phrase of ['Develop the explanation using the approved scheme. Add examples appropriate to the class.','Complete this section before teaching.','Add questions based on the objectives.'])text=text.split(phrase).join('');if(item.title)text=text.split(item.title).join('');return text.trim().length>=40}
+ function weekStarted(item:Week){if(item.deferredWeek)return item.started;let text=item.content.replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();for(const phrase of ['Develop the explanation using the approved scheme. Add examples appropriate to the class.','Complete this section before teaching.','Add questions based on the objectives.'])text=text.split(phrase).join('');if(item.title)text=text.split(item.title).join('');return text.trim().length>=40}
  function moveSection(pos:number,direction:-1|1){if(!editor)return;const doc=editor.state.doc;const hs=collectHeadings(editor);const i=hs.findIndex(h=>h.pos===pos);if(i<0)return;const section=hs[i];const end=nextBoundary(hs,i,doc.content.size);let j=-1;if(direction<0){for(let k=i-1;k>=0;k--)if(hs[k].level<=section.level){j=k;break}}else{for(let k=i+1;k<hs.length;k++)if(hs[k].level<=section.level){j=k;break}}if(j<0||hs[j].level!==section.level)return;const adjacentEnd=nextBoundary(hs,j,doc.content.size);const from=direction<0?hs[j].pos:pos;const mid=direction<0?pos:end;const to=direction<0?end:adjacentEnd;const first=doc.slice(from,mid).content;const second=doc.slice(mid,to).content;const nodes=[...second.content,...first.content];editor.view.dispatch(editor.state.tr.replaceWith(from,to,nodes));editor.commands.focus()}
  function jumpToHeading(pos:number){if(editor)editor.chain().focus().setTextSelection(pos+1).run()}
  function updateGuide(next:LessonPlan){if(!week)return;patch(p=>({...p,weeks:p.weeks.map(w=>w.id===week.id?{...w,plan:next}:w)}))}
@@ -237,7 +294,7 @@ function App(){
  function insertApprovedImage(image:string,caption:string){if(!editor)return;editor.chain().focus().insertContent({type:'figure',attrs:{src:image,alt:caption,caption:caption||'Illustration',width:70,alignment:'center'}}).run()}
  function insertAIContent(html:string){if(!editor)return;editor.chain().focus().insertContentAt(editor.state.doc.content.size,html).run()}
  function addImage(e:React.ChangeEvent<HTMLInputElement>){const f=e.target.files?.[0];e.target.value='';if(!f||!editor)return;if(f.size>1300000){alert('Please choose an image smaller than 1.3 MB for this early local-storage version.');return}const reader=new FileReader();reader.onload=()=>editor.chain().focus().setImage({src:String(reader.result),alt:f.name}).run();reader.readAsDataURL(f)}
- async function restoreBackup(e:React.ChangeEvent<HTMLInputElement>){const file=e.target.files?.[0];e.target.value='';if(!file)return;try{const text=await file.text();const data=JSON.parse(text);if(data.format!=='sowa-lessons-project-v1'||!data.project||!Array.isArray(data.project.weeks))throw Error('Invalid backup format');const imported=data.project as Project;if(!imported.id||typeof imported.name!=='string'||!imported.weeks.every(w=>w.id&&typeof w.content==='string'))throw Error('Invalid project');const item={...imported,id:uid(),name:imported.name+' (restored)',weeks:imported.weeks.map(w=>({...w,id:uid()}))};setProjects(prev=>[...prev,item]);setPid(item.id);setWid(item.weeks[0]?.id||'');alert('Backup restored as a new project.')}catch(err){alert('Cannot restore backup: '+(err instanceof Error?err.message:'Unknown error'))}}
+ async function restoreBackup(e:React.ChangeEvent<HTMLInputElement>){const file=e.target.files?.[0];e.target.value='';if(!file)return;try{const text=await file.text();const data=JSON.parse(text);if(data.format!=='sowa-lessons-project-v1'||!data.project||!Array.isArray(data.project.weeks))throw Error('Invalid backup format');const imported=data.project as Project;validateWorkspace({projects:[imported],selected:imported.id,updatedAt:''});if(imported.weekCount!==undefined||imported.weeks.some(w=>w.deferredWeek||w.revisions?.some(r=>r.deferredRevision)))throw Error('Choose a complete project backup.');if(!imported.id||typeof imported.name!=='string'||!imported.weeks.every(w=>w.id&&typeof w.content==='string'))throw Error('Invalid project');const item={...imported,id:uid(),name:imported.name+' (restored)',weeks:imported.weeks.map(w=>({...w,id:uid()}))};setProjects(prev=>[...prev,item]);setPid(item.id);setWid(item.weeks[0]?.id||'');alert('Backup restored as a new project.')}catch(err){alert('Cannot restore backup: '+(err instanceof Error?err.message:'Unknown error'))}}
  async function flushProjectSave(manual=false){
   if(!storageReady||retryingLessons)return false;
   if(manual)setRetryingLessons(true);
@@ -269,7 +326,13 @@ function App(){
   window.addEventListener('beforeunload',guard);
   return()=>window.removeEventListener('beforeunload',guard);
  },[storageReady,academicDirty]);
- function backup(){const blob=new Blob([JSON.stringify({format:'sowa-lessons-project-v1',project},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=project.name.replace(/[^a-z0-9]+/gi,'-')+'.sowa.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+ async function backup(){
+  if(!await flushProjectSave())return;
+  try{
+   const full=await readProject<Project>(project.id,undefined,'full');
+   const blob=new Blob([JSON.stringify({format:'sowa-lessons-project-v1',project:full},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=project.name.replace(/[^a-z0-9]+/gi,'-')+'.sowa.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+  }catch(e){alert(errorMessage(e))}
+ }
  const recovery=<>
   <LoadNotice loads={loads} admin>
    {loads.workspace.status==='failed'&&<button onClick={()=>void downloadRecovery()}>Download recovery draft</button>}
@@ -300,20 +363,26 @@ function App(){
   setPid(p.id);setWid(p.weeks.some(w=>w.id===remembered)?remembered!:p.weeks[0]?.id??'');
   setEditorScope(scoped);setAcademicView(false);
  }
+ if(restoring)return <main className="academic-home"><p role="status">Restoring lesson changes…</p></main>;
+ if(preview&&academicLibrary)return <>{recovery}<LessonPreview preview={preview} library={academicLibrary}
+  back={()=>{setPreview(null);setAcademicView(true)}} create={scheme=>openScopedEditor(preview.subject.classId,preview.subject.id,preview.term,true,scheme)}/></>;
  if(academicView||!storageReady){
   if(loads.curriculum.status==='loading'&&loads.workspace.status==='loading')return <>{recovery}<StudioSkeleton/></>;
   const connection=<>{recovery}<PreviousDrafts action="Restore and save"
-   canRestore={draft=>draft.format==='sowa-lessons-recovery-v1'&&storageReady&&projects===persistedProjects.current}
-   onRestore={draft=>{
-    if(draft.format!=='sowa-lessons-recovery-v1'||!storageReady||projects!==persistedProjects.current)return;
-    const restored=applyWorkspaceChanges({projects,selected:pid},draft.changes);
-    if(!restored.ok){alert('These lessons have changed. Download the draft to compare it with the server version.');return}
-    if(!restored.changed){alert('These changes are already saved.');return}
-    const next=restored.value as StoredData<Project>;
-    try{validateWorkspace(next)}catch{alert('This draft needs review. Download it to check the records.');return}
-    if(window.confirm('Restore and save '+draft.changes.length+' lesson changes from this device?'))setProjects(next.projects);
+   canRestore={draft=>draft.format==='sowa-lessons-recovery-v1'&&storageReady&&clean&&!academicDirty}
+   onRestore={async draft=>{
+    if(draft.format!=='sowa-lessons-recovery-v1'||!storageReady||!clean||academicDirty||restoring)return;
+    if(!window.confirm('Restore and save '+draft.changes.length+' lesson changes from this device?'))return;
+    // Apply only the recorded changes against the locked current records on the server.
+    // The catalogue intentionally lacks the week bodies needed for a local comparison.
+    setRestoring(true);
+    try{
+     await recheckAccess();
+     await restoreChanges(draft.changes);
+     location.reload();
+    }catch(e){setRestoring(false);alert(errorMessage(e))}
    }}/></>;
-  return academicLibrary?<ClassHome connection={connection} storageReady={storageReady} library={academicLibrary} selected={selectedClass}
+  return academicLibrary?<ClassHome onLoaded={setAcademicLibrary} connection={connection} storageReady={storageReady} library={academicLibrary} selected={selectedClass}
     onSelect={setSelectedClass} onBack={()=>setSelectedClass(null)}
     onOpenLegacy={()=>{if(storageReady){setEditorScope(false);setAcademicView(false)}}}
     legacyCount={projects.length}
@@ -342,8 +411,17 @@ function App(){
      </section>}
     </main>;
  }
+ if(needsLesson)return <main className="academic-home academic-studio">
+  {recovery}<div className="academic-intro"><h1>{project.name}</h1></div>
+  <DetailNotice label="lesson" request={selection}/>
+  {!clean&&!storageError&&<p role="status">Saving previous changes…</p>}
+  {(selection.error||storageError)&&project.weeks.map((w,i)=><button className="academic-back" key={w.id} onClick={()=>setWid(w.id)}>Week {i+1} · {w.title}</button>)}
+  <button className="academic-back" onClick={()=>setAcademicView(true)}>← Back to subjects</button>
+ </main>;
  if(!project)return <main className="academic-home">{recovery}<h1>Lesson workspace</h1><p>No lesson projects yet. Create a project, choose a class and subject, or restore a previous project backup.</p><div style={{display:'flex',gap:12,flexWrap:'wrap'}}><button type="button" onClick={addProject}>Create first project</button><button type="button" onClick={()=>{setEditorScope(false);setAcademicView(true)}}>Classes &amp; Subjects</button><label className="backup import-backup">Restore project backup <input type="file" accept=".json,.sowa.json,application/json" onChange={restoreBackup}/></label></div><p>Previous browser data is not automatically imported or deleted.</p></main>;
- return <div className={'shell adaptive-editor '+(editorScope?'scoped-editor ':'')+(!navOpen?'nav-collapsed ':'')+(!outlineOpen?'outline-collapsed':'')}><aside id="lesson-navigation" className="sidebar"><div className="brand"><img className="crest-logo" src="/assets/sowa-logo.png" alt="Seat of Wisdom Academy logo"/><div><strong>SOWA LESSONS</strong><small>TEXTBOOK STUDIO</small></div></div><>{editorScope?<><button className="new" onClick={async()=>{if(await flushProjectSave()){setSelectedClass(project.classId??null);setEditorScope(false);setAcademicView(true)}}}>← Back to subjects</button><button className="new" onClick={async()=>{if(await flushProjectSave()){setSelectedClass(null);setEditorScope(false);setAcademicView(true)}}}>All classes</button><div className="scope-context"><strong>{project?.className}</strong><span>{project?.subject}</span><small>{project?.term}</small><small>Subject {Math.max(scopedSubjectIndex+1,1)} of {scopedSubjects.length} · {project?.weeks.filter(weekStarted).length}/{project?.weeks.length} weeks started</small></div><div className="subject-stepper"><button type="button" disabled={scopedSubjectIndex<=0} onClick={()=>moveSubject(-1)}>← Previous subject</button><button type="button" disabled={scopedSubjectIndex<0||scopedSubjectIndex>=scopedSubjects.length-1} onClick={()=>moveSubject(1)}>Next subject →</button><label className="subject-jump"><span>Jump to subject</span><select aria-label="Jump to another subject in this class" value={project?.subjectId??''} onChange={e=>jumpSubject(e.target.value)}>{scopedSubjects.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div><label className="sub-label">WEEKS</label></>:<><button className="new" onClick={()=>setAcademicView(true)}>← Select class</button><button className="new" onClick={addProject}><Plus size={16}/> New project</button><label className="sub-label">PROJECTS</label><input className="project-search" placeholder="Search projects" value={search} onChange={e=>setSearch(e.target.value)}/></>}{!editorScope&&projects.filter(p=>p.name.toLowerCase().includes(search.toLowerCase())).map(p=><button className={'project '+(p.id===project.id?'active':'')} key={p.id} onClick={()=>choose(p)}><BookOpen size={16}/>{p.name}</button>)}<div className="sidebar-bottom">{editorScope?'CURRENT SUBJECT ONLY':'MODULE 15 · QUALITY CHECKS'}</div></></aside><main><section className="workspace"><div id="lesson-outline" className="outline"><div className="outline-head"><strong>Weeks &amp; Topics</strong><div className="week-nav-buttons"><button type="button" title="Previous week" disabled={project.weeks.findIndex(w=>w.id===week?.id)<=0} onClick={()=>{const i=project.weeks.findIndex(w=>w.id===week?.id);if(i>0)setWid(project.weeks[i-1].id)}}>←</button><button type="button" title="Next week" disabled={project.weeks.findIndex(w=>w.id===week?.id)>=project.weeks.length-1} onClick={()=>{const i=project.weeks.findIndex(w=>w.id===week?.id);if(i<project.weeks.length-1)setWid(project.weeks[i+1].id)}}>→</button><button title="Add week" onClick={addWeek}><Plus size={18}/></button></div></div>{project?.weeks.map((w,i)=><button key={w.id} draggable className={'week '+(week?.id===w.id?'chosen':'')+(dragWeek===w.id?' dragging':'')} onDragStart={e=>{setDragWeek(w.id);e.dataTransfer.setData('text/plain',w.id)}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const id=e.dataTransfer.getData('text/plain');if(project.weeks.some(x=>x.id===id))reorderWeeks(id,w.id);setDragWeek(null)}} onDragEnd={()=>setDragWeek(null)} onClick={()=>setWid(w.id)}><small>WEEK {i+1} · {weekStarted(w)?'IN PROGRESS':'NOT STARTED'}</small><span>{w.title}</span></button>)}<button className="outline-add" onClick={addWeek}>+ Add week</button><div className="topic-tree"><div className="topic-tree-head"><strong>TOPICS IN THIS WEEK</strong><button type="button" onClick={addTopicSection}>+ Add topic</button></div><small className="topic-sync-hint">{linkedScheme?'Topic edits update this week’s Scheme of Work.':'Topic headings are part of this lesson note.'}</small>{headings.filter(h=>h.level===2).map((h,i)=><div className="topic-row" key={h.pos}>{editingTopic===h.pos?<><input aria-label="Topic title" value={topicTitle} onChange={e=>setTopicTitle(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')saveTopicTitle();if(e.key==='Escape')setEditingTopic(null)}}/><button type="button" onClick={saveTopicTitle}>Save</button><button type="button" onClick={()=>setEditingTopic(null)}>Cancel</button></>:<><button type="button" className="topic-name" onClick={()=>jumpToHeading(h.pos)}>{i+1}. {h.text||'Untitled topic'}</button><button type="button" title="Rename topic" onClick={()=>renameTopic(h.pos)}>Edit</button><button type="button" title="Move topic up" disabled={i===0} onClick={()=>moveSection(h.pos,-1)}>↑</button><button type="button" title="Move topic down" disabled={i===headings.filter(x=>x.level===2).length-1} onClick={()=>moveSection(h.pos,1)}>↓</button><button type="button" title="Remove topic" onClick={()=>removeTopic(h.pos)}>×</button></>}</div>)}</div><div className="section-tree"><strong>TOPICS &amp; SUBTOPICS</strong><small>Click to edit · arrows to move</small>{headings.map(h=><div className="section-line" key={h.pos} style={{paddingLeft:(h.level-1)*10+4}}><button title={'Jump to '+h.text} onClick={()=>jumpToHeading(h.pos)}><span className="heading-level">H{h.level}</span> {h.text||'Untitled'}</button><button title="Move section up" onClick={()=>moveSection(h.pos,-1)}>↑</button><button title="Move section down" onClick={()=>moveSection(h.pos,1)}>↓</button></div>)}</div><div className="outline-actions"><button onClick={()=>moveWeek(-1)}><ArrowUp size={15}/> Move up</button><button onClick={()=>moveWeek(1)}><ArrowDown size={15}/> Move down</button><button onClick={deleteCurrentWeek} disabled={project.weeks.length<2}><Trash2 size={15}/> Delete week</button>{deletedWeek?.projectId===project.id&&<button onClick={undoDeleteWeek}><Undo2 size={15}/> Undo delete {deletedWeek.week.title}</button>}</div></div><div className="writing">{editorScope&&project?.classId&&!project.sourceSchemeId&&<div className="editor-empty-scheme"><strong>No Scheme of Work is linked to this subject and term yet.</strong><span>You can still write and save lesson notes. Add topics with the sidebar, or return to the class to import a scheme.</span></div>}{editorScope&&project?.sourceSchemeId&&linkedScheme&&!linkedTopicCount&&<div className="editor-empty-scheme"><strong>This term scheme has no topics yet.</strong><span>Add the first topic from the sidebar. It will also be added to the Scheme of Work.</span></div>}<div ref={writingStage} className={'writing-stage document-desk'+(focusMode?' writing-focus':'')}>{recovery}
+ return <DeferredView label="editor" back={()=>setAcademicView(true)}>
+ {week&&<LessonRuntime key={editorKey} content={week.content} onReady={editorReady} onUpdate={onEditorUpdate}/>}
+ <div className={'shell adaptive-editor '+(editorScope?'scoped-editor ':'')+(!navOpen?'nav-collapsed ':'')+(!outlineOpen?'outline-collapsed':'')}><aside id="lesson-navigation" className="sidebar"><div className="brand"><img className="crest-logo" src="/assets/sowa-logo.png" alt="Seat of Wisdom Academy logo"/><div><strong>SOWA LESSONS</strong><small>TEXTBOOK STUDIO</small></div></div><>{editorScope?<><button className="new" onClick={async()=>{if(await flushProjectSave()){setSelectedClass(project.classId??null);setEditorScope(false);setAcademicView(true)}}}>← Back to subjects</button><button className="new" onClick={async()=>{if(await flushProjectSave()){setSelectedClass(null);setEditorScope(false);setAcademicView(true)}}}>All classes</button><div className="scope-context"><strong>{project?.className}</strong><span>{project?.subject}</span><small>{project?.term}</small><small>Subject {Math.max(scopedSubjectIndex+1,1)} of {scopedSubjects.length} · {project?.weeks.filter(weekStarted).length}/{project?.weeks.length} weeks started</small></div><div className="subject-stepper"><button type="button" disabled={scopedSubjectIndex<=0} onClick={()=>moveSubject(-1)}>← Previous subject</button><button type="button" disabled={scopedSubjectIndex<0||scopedSubjectIndex>=scopedSubjects.length-1} onClick={()=>moveSubject(1)}>Next subject →</button><label className="subject-jump"><span>Jump to subject</span><select aria-label="Jump to another subject in this class" value={project?.subjectId??''} onChange={e=>jumpSubject(e.target.value)}>{scopedSubjects.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div><label className="sub-label">WEEKS</label></>:<><button className="new" onClick={async()=>{if(await flushProjectSave())setAcademicView(true)}}>← Select class</button><button className="new" onClick={addProject}><Plus size={16}/> New project</button><label className="sub-label">PROJECTS</label><input className="project-search" placeholder="Search projects" value={search} onChange={e=>setSearch(e.target.value)}/></>}{!editorScope&&projects.filter(p=>p.name.toLowerCase().includes(search.toLowerCase())).map(p=><button className={'project '+(p.id===project.id?'active':'')} key={p.id} onClick={async()=>{if(await flushProjectSave())choose(p)}}><BookOpen size={16}/>{p.name}</button>)}<div className="sidebar-bottom">{editorScope?'CURRENT SUBJECT ONLY':'MODULE 15 · QUALITY CHECKS'}</div></></aside><main><section className="workspace"><div id="lesson-outline" className="outline"><div className="outline-head"><strong>Weeks &amp; Topics</strong><div className="week-nav-buttons"><button type="button" title="Previous week" disabled={project.weeks.findIndex(w=>w.id===week?.id)<=0} onClick={()=>{const i=project.weeks.findIndex(w=>w.id===week?.id);if(i>0)void selectWeek(project.weeks[i-1].id)}}>←</button><button type="button" title="Next week" disabled={project.weeks.findIndex(w=>w.id===week?.id)>=project.weeks.length-1} onClick={()=>{const i=project.weeks.findIndex(w=>w.id===week?.id);if(i<project.weeks.length-1)void selectWeek(project.weeks[i+1].id)}}>→</button><button title="Add week" onClick={addWeek}><Plus size={18}/></button></div></div>{project?.weeks.map((w,i)=><button key={w.id} draggable className={'week '+(week?.id===w.id?'chosen':'')+(dragWeek===w.id?' dragging':'')} onDragStart={e=>{setDragWeek(w.id);e.dataTransfer.setData('text/plain',w.id)}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const id=e.dataTransfer.getData('text/plain');if(project.weeks.some(x=>x.id===id))reorderWeeks(id,w.id);setDragWeek(null)}} onDragEnd={()=>setDragWeek(null)} onClick={()=>void selectWeek(w.id)}><small>WEEK {i+1} · {weekStarted(w)?'IN PROGRESS':'NOT STARTED'}</small><span>{w.title}</span></button>)}<button className="outline-add" onClick={addWeek}>+ Add week</button><div className="topic-tree"><div className="topic-tree-head"><strong>TOPICS IN THIS WEEK</strong><button type="button" onClick={addTopicSection}>+ Add topic</button></div><small className="topic-sync-hint">{linkedScheme?'Topic edits update this week’s Scheme of Work.':'Topic headings are part of this lesson note.'}</small>{headings.filter(h=>h.level===2).map((h,i)=><div className="topic-row" key={h.pos}>{editingTopic===h.pos?<><input aria-label="Topic title" value={topicTitle} onChange={e=>setTopicTitle(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')saveTopicTitle();if(e.key==='Escape')setEditingTopic(null)}}/><button type="button" onClick={saveTopicTitle}>Save</button><button type="button" onClick={()=>setEditingTopic(null)}>Cancel</button></>:<><button type="button" className="topic-name" onClick={()=>jumpToHeading(h.pos)}>{i+1}. {h.text||'Untitled topic'}</button><button type="button" title="Rename topic" onClick={()=>renameTopic(h.pos)}>Edit</button><button type="button" title="Move topic up" disabled={i===0} onClick={()=>moveSection(h.pos,-1)}>↑</button><button type="button" title="Move topic down" disabled={i===headings.filter(x=>x.level===2).length-1} onClick={()=>moveSection(h.pos,1)}>↓</button><button type="button" title="Remove topic" onClick={()=>removeTopic(h.pos)}>×</button></>}</div>)}</div><div className="section-tree"><strong>TOPICS &amp; SUBTOPICS</strong><small>Click to edit · arrows to move</small>{headings.map(h=><div className="section-line" key={h.pos} style={{paddingLeft:(h.level-1)*10+4}}><button title={'Jump to '+h.text} onClick={()=>jumpToHeading(h.pos)}><span className="heading-level">H{h.level}</span> {h.text||'Untitled'}</button><button title="Move section up" onClick={()=>moveSection(h.pos,-1)}>↑</button><button title="Move section down" onClick={()=>moveSection(h.pos,1)}>↓</button></div>)}</div><div className="outline-actions"><button onClick={()=>moveWeek(-1)}><ArrowUp size={15}/> Move up</button><button onClick={()=>moveWeek(1)}><ArrowDown size={15}/> Move down</button><button onClick={deleteCurrentWeek} disabled={project.weeks.length<2}><Trash2 size={15}/> Delete week</button>{deletedWeek?.projectId===project.id&&<button onClick={undoDeleteWeek}><Undo2 size={15}/> Undo delete {deletedWeek.week.title}</button>}</div></div><div className="writing">{editorScope&&project?.classId&&!project.sourceSchemeId&&<div className="editor-empty-scheme"><strong>No Scheme of Work is linked to this subject and term yet.</strong><span>You can still write and save lesson notes. Add topics with the sidebar, or return to the class to import a scheme.</span></div>}{editorScope&&project?.sourceSchemeId&&linkedScheme&&!linkedTopicCount&&<div className="editor-empty-scheme"><strong>This term scheme has no topics yet.</strong><span>Add the first topic from the sidebar. It will also be added to the Scheme of Work.</span></div>}<div ref={writingStage} className={'writing-stage document-desk'+(focusMode?' writing-focus':'')}>{recovery}<DetailNotice label="linked scheme" request={schemeDetail}/>
 <header className="studio-document-head">
 <button type="button" title="Return to classes and subjects" aria-label="Return to classes and subjects" onClick={async()=>{if(await flushProjectSave()){setSelectedClass(project.classId??null);setAcademicView(true)}}}>←</button>
 <div className="doc-identity"><small>{lessonContext(project)}</small><input aria-label="Week topic" value={week?.title??''} onChange={e=>patch(p=>({...p,weeks:p.weeks.map(w=>w.id===week?.id?{...w,title:e.target.value}:w)}))}/></div>
@@ -360,8 +438,8 @@ function App(){
 {focusMode&&<button onClick={()=>void enterNativeFocus()}>Browser fullscreen</button>}
 </div></details></header>
 {showGuide&&week&&<TeacherGuide key={week.id} value={week.plan??newPlan()} onChange={updateGuide} weekTitle={week.title} onClose={()=>setShowGuide(false)}/>}
-{showFormatting&&<DocumentSettings key={project.id} currentWeekId={week?.id} onPrintSelection={setPrintWeekIds} settings={formatSettings} onChange={setFormatSettings} project={project} coverage={linkedScheme?checkSchemeCoverage(linkedScheme,project.weeks):undefined}/>}
-<details className="editor-extras"><summary>Lesson resources</summary><SchemeReference rows={project?.schemeSnapshot} term={project?.term??""} currentWeek={(project?.weeks.findIndex(w=>w.id===week?.id)??0)+1}/><CoveragePanel scheme={academicLibrary?.schemes.find(x=>x.id===project?.sourceSchemeId)??null} weeks={project?.weeks??[]}/><LessonTemplatePicker key={project?.id} subject={project?.subject??""} disabled={!editor||!week} onApplyLayout={layout=>{setFormatSettings(prev=>({...prev,paper:layout.paper,orientation:layout.orientation}));setShowFormatting(true)}} onInsert={html=>{if(!editor||!week)return;editor.chain().focus().insertContentAt(editor.state.doc.content.size,html).run()}}/><div className="illustration-launch"><button type="button" onClick={()=>setShowIllustrations(v=>!v)}>{showIllustrations?'Hide':'Manage'} Illustrations</button><span>Review suggestions, approve images and insert them</span></div>{showIllustrations&&week&&<IllustrationLibrary items={week.illustrations??[]} onChange={updateIllustrations} onInsert={insertApprovedImage}/>}<div className="ai-launch"><button type="button" onClick={()=>setShowAI(v=>!v)}>{showAI?'Close ChatGPT Assistant':'Generate with ChatGPT'}</button><span>Prepare prompt → use ChatGPT → review → insert</span></div>{showAI&&week&&<ChatGPTBridge project={project} week={week} onClose={()=>setShowAI(false)} onInsert={insertAIContent}/>}</details><div className="editor-sticky-tools"><EditorToolbar editor={editor} weekId={week?.id} revisions={week?.revisions??[]} onCheckpoint={html=>patch(p=>({...p,weeks:p.weeks.map(w=>w.id===week?.id?{...w,revisions:addRevision(w.revisions,html)}:w)}))} onImage={()=>imageInput.current?.click()}/><input ref={imageInput} hidden type="file" accept="image/*" onChange={addImage}/><ImageLayoutControls editor={editor}/></div>{week&&<PagedEditor editor={editor} documentKey={project.id+'/'+week.id} settings={formatSettings} title={lessonHeading(week,project.weeks.indexOf(week)+1)} context={lessonContext(project)} expanded={focusMode} onExpand={()=>void(focusMode?leaveFocus():enterFocus())}/>}</div></div></section></main><PrintableDocument project={project} settings={formatSettings} printWeekIds={printWeekIds}/></div>
+{showFormatting&&<DocumentSettings key={project.id} currentWeekId={week?.id} onPrintSelection={(ids,printable)=>setPrintSnapshot({ids,project:printable as Project})} settings={formatSettings} onChange={setFormatSettings} project={project} coverage={linkedScheme&&!project.weeks.some(w=>w.deferredWeek)?checkSchemeCoverage(linkedScheme,project.weeks):undefined}/>}
+<details className="editor-extras"><summary>Lesson resources</summary><SchemeReference rows={project?.schemeSnapshot} term={project?.term??""} currentWeek={(project?.weeks.findIndex(w=>w.id===week?.id)??0)+1}/><CoveragePanel scheme={linkedScheme??null} project={project}/><LessonTemplatePicker key={project?.id} subject={project?.subject??""} disabled={!editor||!week} onApplyLayout={layout=>{setFormatSettings(prev=>({...prev,paper:layout.paper,orientation:layout.orientation}));setShowFormatting(true)}} onInsert={html=>{if(!editor||!week)return;editor.chain().focus().insertContentAt(editor.state.doc.content.size,html).run()}}/><div className="illustration-launch"><button type="button" onClick={()=>setShowIllustrations(v=>!v)}>{showIllustrations?'Hide':'Manage'} Illustrations</button><span>Review suggestions, approve images and insert them</span></div>{showIllustrations&&week&&<IllustrationLibrary items={week.illustrations??[]} onChange={updateIllustrations} onInsert={insertApprovedImage}/>}<div className="ai-launch"><button type="button" onClick={()=>setShowAI(v=>!v)}>{showAI?'Close ChatGPT Assistant':'Generate with ChatGPT'}</button><span>Prepare prompt → use ChatGPT → review → insert</span></div>{showAI&&week&&<ChatGPTBridge project={project} week={week} onClose={()=>setShowAI(false)} onInsert={insertAIContent}/>}</details><div className="editor-sticky-tools"><EditorToolbar projectId={project.id} editor={editor} weekId={week?.id} revisions={week?.revisions??[]} onCheckpoint={html=>patch(p=>({...p,weeks:p.weeks.map(w=>w.id===week?.id?{...w,revisions:addRevision(w.revisions,html)}:w)}))} onImage={()=>imageInput.current?.click()}/><input ref={imageInput} hidden type="file" accept="image/*" onChange={addImage}/><ImageLayoutControls editor={editor}/></div>{week&&<PagedEditor editor={editor} documentKey={project.id+'/'+week.id} settings={formatSettings} title={lessonHeading(week,project.weeks.indexOf(week)+1)} context={lessonContext(project)} expanded={focusMode} onExpand={()=>void(focusMode?leaveFocus():enterFocus())}/>}</div></div></section></main><PrintableDocument project={printSnapshot?.project??project} settings={formatSettings} printWeekIds={printSnapshot?.ids??(week?[week.id]:[])}/></div></DeferredView>
 }
 function Landing(){
  return <div className="sowa-landing" style={{background:'#fff',color:'#12344e',minHeight:'100vh',fontFamily:'system-ui,sans-serif'}}>

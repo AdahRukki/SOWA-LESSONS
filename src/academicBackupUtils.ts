@@ -11,6 +11,7 @@ export function parseCurriculumBackup(text:string):AcademicLibrary{
  if(data.format!==BACKUP_FORMAT)throw Error('Unsupported curriculum backup format.');
  const lib=data.library as AcademicLibrary|undefined;
  if(!lib||lib.version!==1||!Array.isArray(lib.sessions)||!Array.isArray(lib.subjects)||!Array.isArray(lib.schemes))throw Error('Incomplete academic library.');
+ if(lib.catalogue||lib.schemes.some(s=>s?.weekCount!==undefined))throw Error('A catalogue cannot replace a complete curriculum backup.');
  if(lib.classes!==undefined&&(!Array.isArray(lib.classes)||lib.classes.some(c=>typeof c.id!=='string'||typeof c.name!=='string'||typeof c.stage!=='string'||!Number.isInteger(c.rank)||typeof c.active!=='boolean')))throw Error('Invalid class directory.');
  const classIds=new Set<string>(getClasses(lib).map(c=>c.id));
  for(const s of lib.sessions)if(typeof s.id!=='string'||typeof s.label!=='string'||typeof s.startsIn!=='number'||typeof s.active!=='boolean')throw Error('Invalid academic session.');

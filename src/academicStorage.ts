@@ -30,12 +30,12 @@ function openAcademicDB():Promise<IDBDatabase>{
   request.onerror=()=>fail(request.error);
  });
 }
-export async function readAcademicLibrary(signal?:AbortSignal):Promise<AcademicLibrary>{
+export async function readAcademicLibrary(signal?:AbortSignal,sameRevision=false):Promise<AcademicLibrary>{
  const remote=await readServer<AcademicLibrary>('curriculum',signal,value=>{
   if(value===null)throw new StudioError('missing','The school curriculum has not been set up. Contact the administrator.');
   const problems=validateAcademicLibrary(value);
   if(problems.length)throw invalidData(problems);
- });
+ },'documents',sameRevision);
  return remote!;
 }
 /** Explicit administrator action; the server installs only if the record is absent. */
@@ -110,6 +110,14 @@ export async function readLocalAcademicLibrary():Promise<AcademicLibrary>{
  }
 }
 export async function writeAcademicLibrary(value:AcademicLibrary):Promise<void>{
+ // Heading changes can update a single linked scheme while the other
+ // schemes are still headers. Only merge with the exact revision we read.
+ if(value.catalogue){
+  const original=await readAcademicLibrary(undefined,true);
+  const changed=new Map(value.schemes.filter(s=>s.weekCount===undefined).map(s=>[s.id,s]));
+  value={...original,schemes:original.schemes.map(s=>changed.get(s.id)??s)};
+ }
+ if(value.schemes.some(s=>s.weekCount!==undefined))throw Error('Cannot save an incomplete curriculum.');
  const problems=validateAcademicLibrary(value);if(problems.length)throw Error(problems[0]);
  await writeServer('curriculum',value);
 }

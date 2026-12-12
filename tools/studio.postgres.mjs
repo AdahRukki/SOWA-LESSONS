@@ -117,6 +117,72 @@ test('PostgreSQL, authentication, read diagnostics and safe recovery',async t=>{
   assert.equal(latest.revision,2);
   assert.equal(latest.value.projects[0].weeks[0].content,'new text');
  });
+ await t.test('dashboard uses versioned directories without lesson bodies, images, topics or revision history',async()=>{
+  for(const endpoint of ['catalogue/curriculum','catalogue/workspace','lessons/sample','lessons/sample/weeks/one','schemes/missing']){
+   assert.equal((await ask(endpoint)).status,401);
+  }
+  const response=await ask('catalogue/curriculum',{cookie:teacher,headers:{'Accept-Encoding':'identity'}});
+  assert.equal(response.status,200);
+  const body=await response.text();
+  const directory=JSON.parse(body).value;
+  assert.equal(directory.schemes.length,470);
+  assert.equal(directory.schemes.reduce((n,s)=>n+s.weekCount,0),6068);
+  assert.doesNotMatch(body,/"topics"|"weeks"|"contentOutline"|"notes"/);
+  const header=directory.schemes[0];
+  const scheme=await (await ask('schemes/'+encodeURIComponent(header.id),{cookie:teacher})).json();
+  assert.equal(scheme.value.id,header.id);
+  assert.equal(scheme.value.weeks.length,header.weekCount);
+  assert.equal(scheme.value.weeks.reduce((n,w)=>n+w.topics.length,0),header.topicCount);
+  const before=await (await ask('catalogue/workspace',{cookie:editor})).json();
+  assert.equal(before.value.projects[0].weekCount,1);
+  const image='data:image/png;base64,'+'a'.repeat(700000);
+  const history=[{at:'2026-12-01',content:'old version'}];
+  const other={id:'two',title:'Other lesson',content:'<img src="'+image+'">',illustrations:[{src:image}]};
+  const saved={...workspace.projects[0],schemeSnapshot:[{week:1,topic:'Cells',content:'scope only'}],
+   weeks:[{...week,content:'Saved HTML',revisions:history},other]};
+  const full={...workspace,projects:[saved,{id:'second',name:'Other project',weeks:[{...week,content:'another subject'}]}]};
+  const put=async value=>ask('documents/workspace',{cookie:admin,method:'PUT',body:{revision:2,value}});
+  assert.equal((await put(before.value)).status,400);
+  assert.equal((await put(full)).status,200);
+  const r=await ask('catalogue/workspace',{cookie:teacher});
+  const text=await r.text();
+  const updated=JSON.parse(text);
+  assert.equal(updated.revision,3);
+  assert.equal(updated.value.projects[0].weekCount,2);
+  assert.doesNotMatch(text,/Saved HTML|scope only|base64|revision[s]|another subject|old version|Other lesson/);
+  assert.ok(Buffer.byteLength(text)<1000);
+  t.diagnostic('Dashboard directories, uncompressed: curriculum '+Buffer.byteLength(body)+' B, example workspace '+Buffer.byteLength(text)+' B vs '+Buffer.byteLength(JSON.stringify(full))+' B full');
+  const index=await (await ask('lessons/sample',{cookie:teacher})).json();
+  assert.equal(index.value.weeks[1].title,'Other lesson');
+  assert.doesNotMatch(JSON.stringify(index),/Saved HTML|base64|old version|another subject/);
+  const detail=await (await ask(path,{cookie:editor})).json();
+  assert.equal(detail.value.content,'Saved HTML');
+  assert.doesNotMatch(JSON.stringify(detail),/base64|old version|another subject/);
+  const printable=await (await ask('lessons/sample/export',{cookie:admin})).json();
+  assert.equal(printable.value.weeks[1].content,other.content);
+  assert.equal(printable.value.weeks[1].illustrations,undefined);
+  assert.equal(printable.value.weeks[0].revisions,undefined);
+  assert.deepEqual((await (await ask(path+'/history',{cookie:admin})).json()).value.revisions,history);
+  assert.equal((await ask('lessons/sample/weeks/not-found',{cookie:teacher})).status,404);
+  const write=async (changes,cookie=admin)=>ask('workspace/changes',{cookie,method:'PATCH',body:{changes}});
+  const edit={kind:'week',projectId:'sample',weekId:'one',before:detail.value,
+   after:{...detail.value,content:'edited',revisions:[{at:'2026-12-02',content:'Saved HTML'},...detail.value.revisions]}};
+  assert.equal((await write([edit],editor)).status,403);
+  assert.equal((await write([edit])).status,200);
+  assert.equal((await write([edit])).status,200);
+  assert.equal((await write([{...edit,after:{...edit.after,content:'stale'}}])).status,409);
+  const original={...index.value,weeks:[edit.after,index.value.weeks[1]]};
+  const reordered={...original,weeks:[...original.weeks].reverse()};
+  const structural={kind:'project',projectId:'sample',before:original,after:reordered};
+  assert.equal((await write([structural])).status,200);
+  const final=await (await ask('lessons/sample/full',{cookie:admin})).json();
+  assert.equal(final.revision,5);
+  assert.deepEqual(final.value.weeks[0],other);
+  assert.deepEqual(final.value.weeks[1].revisions,[edit.after.revisions[0],...history]);
+  assert.doesNotMatch(JSON.stringify(final),/deferredWeek|deferredRevision/);
+  const tampered={...reordered,weeks:[{...reordered.weeks[0],deferredWeek:'invalid'},edit.after]};
+  assert.equal((await write([{...structural,before:reordered,after:tampered}])).status,409);
+ });
  await t.test('a cancelled read during a lock is logged once and a fresh read succeeds',async()=>{
   const lock=await pool.connect();
   const id=randomUUID();

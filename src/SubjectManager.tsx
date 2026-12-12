@@ -2,8 +2,8 @@ import {useState} from 'react';
 import {ArrowUp,ArrowDown,GripVertical,Plus,Archive,RotateCcw,Pencil} from 'lucide-react';
 import {createSubject,type AcademicLibrary,type ClassId} from './academic';
 import {orderedClassSubjects,reorderActiveSubjects,setSubjectActive,subjectNameKey,missingBundledSubjects} from './subjectOrder';
-type Props={classId:ClassId;library:AcademicLibrary;onChange:(next:AcademicLibrary)=>void;onOpen:(id:string)=>void;bundledNames:string[];onBrowse:(name:string)=>void;canOpen:boolean};
-export default function SubjectManager({classId,library,onChange,onOpen,bundledNames,onBrowse,canOpen}:Props){
+type Props={onManage:(open:()=>void)=>void;classId:ClassId;library:AcademicLibrary;onChange:(next:AcademicLibrary)=>void;onOpen:(id:string)=>void;bundledNames:string[];onBrowse:(name:string)=>void;canOpen:boolean};
+export default function SubjectManager({onManage,classId,library,onChange,onOpen,bundledNames,onBrowse,canOpen}:Props){
  const [managing,setManaging]=useState(false);
  const [name,setName]=useState('');
  const [editing,setEditing]=useState<string|null>(null);
@@ -29,7 +29,7 @@ export default function SubjectManager({classId,library,onChange,onOpen,bundledN
  function move(from:string,to:string){if(from===to)return;commit(reorderActiveSubjects(library,classId,from,to),'Subject order updated.')}
  function closeManage(){setManaging(false);setEditing(null);setDragged(null);setTarget(null);setError('')}
  return <div className="subject-card-manager">
- <div className="subject-manager-toolbar"><span>{active.length} active subjects</span><button type="button" className={managing?'subject-manage-done':'subject-manage-start'} aria-expanded={managing} onClick={()=>managing?closeManage():setManaging(true)}>{managing?'Done managing':'Manage subjects'}</button></div>
+ <div className="subject-manager-toolbar"><span>{active.length} active subjects</span><button type="button" className={managing?'subject-manage-done':'subject-manage-start'} aria-expanded={managing} onClick={()=>managing?closeManage():onManage(()=>setManaging(true))}>{managing?'Done managing':'Manage subjects'}</button></div>
  {managing&&<><p className="studio-hint">Drag cards into your preferred order, or use the arrows. Changes save to the central curriculum.</p><form className="subject-add" onSubmit={add}><label htmlFor="subject-name">Add a subject</label><div><input id="subject-name" value={name} onChange={e=>setName(e.target.value)} maxLength={100} placeholder="e.g. Mathematics"/><button type="submit"><Plus size={15}/> Add subject</button></div></form></>}
  {error&&<p role="alert" className="subject-error">{error}</p>}{notice&&<p className="subject-manager-notice" role="status">{notice}</p>}
  <div className="studio-subject-grid">{active.map((subject,i)=><div key={subject.id} className={'studio-subject-card subject-managed-card'+(dragged===subject.id?' subject-dragging':'')+(target===subject.id&&dragged!==subject.id?' subject-drop-target':'')} onDragOver={e=>{if(managing&&dragged){e.preventDefault();e.dataTransfer.dropEffect='move';setTarget(subject.id)}}} onDrop={e=>{if(!managing||!dragged)return;e.preventDefault();move(dragged,subject.id);setDragged(null);setTarget(null)}}>

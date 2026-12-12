@@ -1,14 +1,19 @@
+import {useDetail,DetailNotice} from './useDetail';
+import {readHistory} from './catalogue';
 import {useEffect,useState,useRef} from 'react';
 import type {Editor} from '@tiptap/core';
 import {AlignLeft,AlignCenter,AlignRight,AlignJustify,Undo2,Redo2,ImagePlus,Table2,Link2} from 'lucide-react';
 import {blockStyle,fonts,insertPageBreak,setBlock,textMatches,type Revision} from './EditorFormatting';
 
-type Props={editor:Editor|null;weekId?:string;revisions:Revision[];onCheckpoint?:(html:string)=>void;onImage:()=>void};
+type Props={projectId?:string;editor:Editor|null;weekId?:string;revisions:Revision[];onCheckpoint?:(html:string)=>void;onImage:()=>void};
 const marks=['bold','italic','underline','strike','subscript','superscript','textAppearance'];
 const symbols='± × ÷ ≠ ≈ ≤ ≥ ∞ √ ∑ ∫ ∆ ∠ ° ² ³ ½ ¼ ¾ ₀ ₁ ₂ ₃ ₄ ₅ ₆ ₇ ₈ ₉ α β γ δ θ λ μ π σ Ω → ⇌ ₦ ə ʃ θ ð ŋ æ ʊ ɪ ɔ ˈ'.split(' ');
-export default function EditorToolbar({editor,weekId,revisions,onCheckpoint,onImage}:Props){
+export default function EditorToolbar({projectId,editor,weekId,revisions,onCheckpoint,onImage}:Props){
  const [,refresh]=useState(0);
  const [panel,setPanel]=useState<'table'|'symbols'|'find'|'history'|'equation'|'link'|null>(null);
+ const history=useDetail(panel==='history'&&projectId&&weekId&&revisions.some(r=>r.deferredRevision)?
+   JSON.stringify([projectId,weekId]):null,signal=>readHistory(projectId!,weekId!,signal));
+ const available=revisions.flatMap(r=>r.deferredRevision?history.data?.filter(item=>item.at===r.at)??[]:[r]);
  const [group,setGroup]=useState('Home');
  const [rows,setRows]=useState(3),[cols,setCols]=useState(3);
  const [query,setQuery]=useState(''),[replacement,setReplacement]=useState('');
@@ -108,7 +113,7 @@ export default function EditorToolbar({editor,weekId,revisions,onCheckpoint,onIm
    setPanel(null);setMessage('');
  }}><label>Link address<input ref={panelInput} value={link} onChange={ev=>setLink(ev.target.value)} placeholder="https://"/></label><button type="submit">Apply link</button>{button('Remove link','Remove link',()=>{e.chain().focus().extendMarkRange('lessonLink').unsetMark('lessonLink').run();setPanel(null)},false,!e.isActive('lessonLink'))}</form>}
  {panel==='find'&&<div className="rich-toolbar-panel"><input ref={panelInput} aria-label="Find text" placeholder="Find text" value={query} onChange={event=>setQuery(event.target.value)}/><input aria-label="Replace with" placeholder="Replace with" value={replacement} onChange={event=>setReplacement(event.target.value)}/>{button('Find next','Find next',findNext,false,!query)}{button('Replace','Replace selected match',()=>{const hit=textMatches(e,query).find(h=>h.from===e.state.selection.from&&h.to===e.state.selection.to);if(!hit){findNext();return}e.commands.command(({tr,dispatch})=>{if(dispatch)tr.insertText(replacement,hit.from,hit.to);return true});findNext()},false,!query)}{button('Replace all','Replace all',()=>{if(window.confirm('Replace all matches in this week?'))replaceAll()},false,!query)}<small>Current week · case insensitive.</small></div>}
- {panel==='history'&&<div className="rich-toolbar-panel">{button('Save version','Save revision',()=>{const html=e.getHTML();if(html.length>80000){setMessage('This lesson is too large for an embedded version. Use the project backup.');return}onCheckpoint?.(html);setMessage('Version queued for server save.')})}{revisions.map((r,i)=><span key={r.at+i}>{button(new Date(r.at).toLocaleString(),'Restore version '+new Date(r.at).toLocaleString(),()=>{if(window.confirm('Restore this version? Save a checkpoint first if needed.'))e.commands.setContent(r.content,true)})}</span>)}<small>Up to three recent versions for text-sized lessons.</small></div>}
+ {panel==='history'&&<div className="rich-toolbar-panel">{button('Save version','Save revision',()=>{const html=e.getHTML();if(html.length>80000){setMessage('This lesson is too large for an embedded version. Use the project backup.');return}onCheckpoint?.(html);setMessage('Version queued for server save.')})}<DetailNotice label="history" request={history}/>{available.map((r,i)=><span key={r.at+i}>{button(new Date(r.at).toLocaleString(),'Restore version '+new Date(r.at).toLocaleString(),()=>{if(window.confirm('Restore this version? Save a checkpoint first if needed.'))e.commands.setContent(r.content,true)})}</span>)}<small>Up to three recent versions for text-sized lessons.</small></div>}
  {message&&<small role="status">{message}</small>}
  </div>;
 }

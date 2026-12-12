@@ -56,12 +56,7 @@ export function setBlock(editor:Editor,attrs:Record<string,unknown>){
  });
 }
 export function blockStyle(editor:Editor){const attrs=editor.isActive('heading')?editor.getAttributes('heading'):editor.getAttributes('paragraph');return Object.fromEntries(blockAttrs.map(key=>[key,attrs[key]??(key==='indent'?0:null)]))}
-export type Revision={at:string;content:string};
-export function addRevision(history:Revision[]|undefined,content:string,now=new Date().toISOString()):Revision[]{
- const old=history??[];
- if(!content||content.length>80000||old[0]?.content===content)return old;
- return [{at:now,content},...old].slice(0,3);
-}
+export {type Revision,addRevision} from './revisions';
 export function textMatches(editor:Editor,query:string){
  const matches:{from:number;to:number}[]=[];if(!query)return matches;
  const needle=query.toLowerCase();

@@ -1,3 +1,4 @@
+import {projectIndex,lessonDetail,exportProject} from '../server/catalogue.mjs';
 // Run after the production build, with Playwright and Chromium installed.
 // All resources, even the HTML and images, come from local fixtures.
 import {test,before,after} from 'node:test';
@@ -22,6 +23,10 @@ async function replaceText(page,text){
   await page.keyboard.press('Control+a');
   await page.keyboard.insertText(text);
 }
+async function staffOpen(page,projectId='p',weekId='w'){
+  await page.locator('.staff-pickers select').first().selectOption(projectId);
+  await page.locator('.staff-pickers select').last().selectOption(weekId);
+}
 const waitForText=async(p,text)=>p.getByText(text,{exact:false}).first().waitFor({state:'visible'});
 const envelope=(value,revision=1)=>({value,revision});
 let browser;
@@ -31,7 +36,7 @@ after(async()=>{await browser?.close()});
 async function setup(t,role,failures={},init){
   const context=await browser.newContext({acceptDownloads:true});
   const page=await context.newPage();
-  const requests=[],writes=[],errors=[],metrics=[];
+  const requests=[],writes=[],errors=[],metrics=[],urls=[];
   const responder={username:role+'1',role,failures,documents:{curriculum:library,workspace},hold:{},saveStatus:200};
   page.setDefaultTimeout(6500);
   if(init)await page.addInitScript(init);
@@ -47,6 +52,7 @@ async function setup(t,role,failures={},init){
   await context.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url()),path=url.pathname;
     if(url.origin!==origin)return route.abort();
+    urls.push(path);
     if(!path.startsWith('/api/')){
       if(path==='/studio')return route.fulfill({path:'dist/index.html',contentType:'text/html'});
       if(!path.startsWith('/assets/'))return route.abort();
@@ -60,15 +66,34 @@ async function setup(t,role,failures={},init){
       if(responder.hold.save)await responder.hold.save;
       return result(responder.saveStatus,{ok:true,revision:writes.length+1});
     }
-    requests.push(key);
+    if(path.startsWith('/api/catalogue/')||key==='me')requests.push(key);
     if(responder.hold[key])await responder.hold[key];
     const failure=responder.failures[key];
     if(failure)return result(failure,{error:'private HTTP message'});
     if(key==='me')return result(200,{username:responder.username,role:responder.role});
-    return result(200,envelope(responder.documents[key]));
+    const {curriculum,workspace}=responder.documents;
+    if(path==='/api/catalogue/curriculum'&&curriculum)return result(200,envelope({...curriculum,
+      schemes:curriculum.schemes.map(({id,sessionId,classId,subjectId,term,status,weeks})=>({
+        id,sessionId,classId,subjectId,term,status,weekCount:weeks.length,topicCount:weeks.reduce((n,w)=>n+w.topics.length,0)
+      }))}));
+    if(path==='/api/catalogue/workspace'&&workspace)return result(200,envelope({...workspace,
+      projects:workspace.projects.map(({weeks,schemeSnapshot,...p})=>({...p,weekCount:weeks?.length}))}));
+    if(path.startsWith('/api/schemes/'))return result(200,envelope(curriculum.schemes.find(s=>s.id===decodeURIComponent(key))));
+    if(path.startsWith('/api/lessons/')){
+      const [,,,pid,action,wid,history]=path.split('/').map(decodeURIComponent);
+      const p=workspace.projects.find(p=>p.id===pid);
+      if(!p)return result(404,{});
+      if(!action)return result(200,envelope(projectIndex(p)));
+      if(action==='full')return result(200,envelope(p));
+      if(action==='export')return result(200,envelope(exportProject(p)));
+      const w=p.weeks.find(w=>w.id===wid);
+      if(!w)return result(404,{});
+      return result(200,envelope(history?{id:w.id,revisions:w.revisions??[]}:lessonDetail(w)));
+    }
+    return result(200,envelope(responder.documents[key],responder.documents[key]===null?0:1));
   });
   const start=()=>page.goto(origin+'/studio');
-  return {page,start,responder,requests,writes,metrics};
+  return {page,start,responder,requests,writes,metrics,urls};
 }
 
 for(const role of ['admin','editor','teacher']){
@@ -96,6 +121,7 @@ for(const role of ['admin','editor','teacher']){
     await button(page,'Retry lesson notes').click();
     if(role==='admin')await waitForText(page,'Lesson notes: 1 saved');
     else {
+      await staffOpen(page);
       await editor(page).waitFor();
       assert.equal(await page.locator('details select').inputValue(),library.schemes[0].id);
       assert.equal(await editor(page).getAttribute('contenteditable'),String(role==='editor'));
@@ -125,6 +151,7 @@ test('both failed reads recover with one action, no reload or initial writes',as
 test('editor keeps the dirty lesson through curriculum retry, expiry and same-account recovery',async t=>{
   const {page,start,responder,requests,writes}=await setup(t,'editor',{curriculum:503});
   await start();
+  await staffOpen(page);
   await replaceText(page,'Keep this text');
   await waitForText(page,'Saved on this device');
   delete responder.failures.curriculum;
@@ -174,6 +201,7 @@ test('teacher reads lessons while a malformed curriculum stays isolated',async t
   const {page,start,responder,writes}=await setup(t,'teacher');
   responder.documents.curriculum={...library,schemes:[library.schemes[0],library.schemes[0]]};
   await start();
+  await staffOpen(page);
   await editor(page).waitFor();
   await button(page,'Retry curriculum').waitFor();
   assert.equal(await page.getByText('Records to check',{exact:false}).count(),0);
@@ -184,7 +212,7 @@ test('teacher reads lessons while a malformed curriculum stays isolated',async t
 
 test('invalid records offer repair details without enabling empty-workspace writes',async t=>{
   const {page,start,responder,writes}=await setup(t,'admin');
-  responder.documents.workspace={...workspace,projects:[{...project,weeks:[null]}]};
+  responder.documents.workspace={...workspace,projects:[{...project,weeks:undefined}]};
   responder.documents.curriculum={...library,schemes:[library.schemes[0],library.schemes[0]]};
   await start();
   await button(page,'Retry both').waitFor();
@@ -199,6 +227,7 @@ test('storage failure offers a download and leaves server saves usable',async t=
     Object.defineProperty(window,'indexedDB',{get(){throw Error('blocked for test')}});
   });
   await start();
+  await staffOpen(page);
   await replaceText(page,'Download this edit');
   await button(page,'Download current draft').waitFor();
   await button(page,'Save lesson').click();
@@ -209,14 +238,17 @@ test('storage failure offers a download and leaves server saves usable',async t=
 test('a draft survives refresh and is unavailable to a different signed-in account',async t=>{
   const {page,start,responder,writes}=await setup(t,'editor');
   await start();
+  await staffOpen(page);
   await replaceText(page,'Remember this edit');
   await waitForText(page,'Saved on this device');
   responder.username='other-user';
   await page.reload();
+  await staffOpen(page);
   await editor(page).waitFor();
   assert.equal(await page.getByText('Recovery drafts on this device',{exact:false}).count(),0);
   responder.username='editor1';
   await page.reload();
+  await staffOpen(page);
   await page.getByText('Recovery drafts on this device',{exact:false}).click();
   await button(page,'Open draft').click();
   assert.equal(await editor(page).innerText(),'Remember this edit');
@@ -309,7 +341,238 @@ test('a failed session check never starts a document read until authentication s
   assert.deepEqual(requests,['me']);
   responder.failures={};
   await button(page,'Retry connection').click();
-  await editor(page).waitFor();
+  await page.locator('.staff-pickers').waitFor();
   await waitForText(page,'Schemes of work');
   assert.deepEqual(requests.sort(),['curriculum','me','me','workspace']);
+});
+
+const cellProject={...project,weeks:[
+  {...project.weeks[0],revisions:[{at:'2026-12-01T08:00:00Z',content:'<p>Historical version</p>'}]},
+  {id:'w2',title:'Diffusion',content:'<p>Second week only</p>'},
+  {id:'w3',title:'Osmosis',content:'<p>Third week only</p>'}
+]};
+const otherProject={...project,id:'other',name:'SS 1 Biology First Term',term:'First Term',
+  weeks:[{id:'o',title:'Anatomy',content:'<p>Other term</p>'}]};
+const multiple={...workspace,projects:[cellProject,otherProject]};
+const lessonUrls=urls=>urls.filter(u=>u.startsWith('/api/lessons/'));
+async function biologyCard(page){
+ await page.locator('.academic-class-card').filter({hasText:/^SS 1/}).first().click();
+ await page.locator('.editor-term-select select').selectOption(term);
+ return page.locator('.subject-managed-card').filter({hasText:'Biology'});
+}
+
+for(const role of ['admin','teacher','editor']){
+ test(role+' dashboard loads only directories and defers editor and export code',async t=>{
+  const {page,start,urls,responder,writes}=await setup(t,role);
+  responder.documents.workspace=multiple;
+  await start();
+  await page.locator(role==='admin'?'.resume-lesson':'.staff-pickers').waitFor();
+  await waitForText(page,role==='admin'?'Classes & Subjects':'Schemes of work');
+  assert.deepEqual(urls.filter(x=>x.startsWith('/api/')).sort(),['/api/catalogue/curriculum','/api/catalogue/workspace','/api/me']);
+  assert.doesNotMatch(urls.join(' '),/LessonRuntime-|LessonBody-|PagedEditor-|EditorFormatting-|EditorToolbar-|pdfExport-|docxExport-|SubjectOverview-/);
+  assert.equal(writes.length,0);
+  if(role==='admin')return;
+  const selectors=page.locator('.staff-pickers select');
+  await selectors.first().selectOption('p');
+  await selectors.last().locator('option[value="w2"]').waitFor({state:'attached'});
+  assert.deepEqual(lessonUrls(urls),['/api/lessons/p']);
+  await selectors.last().selectOption('w2');
+  await editor(page).waitFor();
+  assert.equal(await editor(page).innerText(),'Second week only');
+  assert.deepEqual(lessonUrls(urls),['/api/lessons/p','/api/lessons/p/weeks/w2']);
+  assert.equal(writes.length,0);
+ });
+}
+
+test('admin fetches one week at a time and requests history only when opened',async t=>{
+ const {page,start,urls,responder,writes}=await setup(t,'admin');
+ responder.documents.workspace=multiple;
+ await start();
+ const card=await biologyCard(page);
+ assert.deepEqual(lessonUrls(urls),[]);
+ await button(card,'Open lesson editor').click();
+ await editor(page).waitFor();
+ assert.equal(await editor(page).innerText(),'Cell walls');
+ assert.deepEqual(lessonUrls(urls),['/api/lessons/p','/api/lessons/p/weeks/w']);
+ await page.getByLabel('Tool group').selectOption('Review');
+ await button(page,'Saved revision history').click();
+ await page.getByRole('button',{name:/Restore version/}).waitFor();
+ assert.equal(lessonUrls(urls).at(-1),'/api/lessons/p/weeks/w/history');
+ responder.failures.w2=502;
+ await page.locator('[title="Next week"]').click();
+ await button(page,'Retry lesson').waitFor();
+ assert.equal(await editor(page).count(),0);
+ delete responder.failures.w2;
+ await button(page,'Retry lesson').click();
+ await editor(page).waitFor();
+ assert.equal(await editor(page).innerText(),'Second week only');
+ assert.deepEqual(lessonUrls(urls).slice(3),['/api/lessons/p/weeks/w2','/api/lessons/p/weeks/w2']);
+ assert.equal(writes.length,0);
+ await replaceText(page,'Changed the second week');
+ await page.locator('.doc-save').getByText('Saved',{exact:true}).waitFor();
+ assert.equal(writes.length,1);
+ assert.deepEqual(writes[0].body.changes.map(c=>[c.kind,c.projectId,c.weekId]),[['week','p','w2']]);
+ assert.doesNotMatch(JSON.stringify(writes[0].body),/Third week|Historical version|Other term|deferredWeek/);
+});
+
+test('subject view opens the same saved Biology note and does not duplicate it',async t=>{
+ const {page,start,responder,urls,writes}=await setup(t,'admin');
+ responder.documents.workspace=multiple;
+ await start();
+ await button(page,'By subject').click();
+ await page.getByLabel('School level').selectOption('Senior Secondary');
+ await page.locator('.class-export-fields select').last().selectOption(term);
+ await page.locator('.academic-class-card').filter({hasText:/^Biology/}).click();
+ const card=page.locator('.class-export-panel').filter({has:page.getByRole('heading',{name:'SS 1',exact:true})});
+ await waitForText(card,'3 saved weeks');
+ await button(card,'Open lesson notes').click();
+ await editor(page).waitFor();
+ assert.equal(await editor(page).innerText(),'Cell walls');
+ assert.deepEqual(lessonUrls(urls),['/api/lessons/p','/api/lessons/p/weeks/w']);
+ assert.equal(writes.length,0);
+});
+
+test('an empty subject is a read-only preview until explicitly created',async t=>{
+ const {page,start,responder,urls,writes}=await setup(t,'admin');
+ responder.documents.workspace=null;
+ await start();
+ const card=await biologyCard(page);
+ await button(card,'Open lesson editor').click();
+ await button(page,'Create lesson notes').waitFor();
+ await wait(1000);
+ assert.equal(writes.length,0);
+ assert.equal(await editor(page).count(),0);
+ assert.equal(urls.filter(u=>u.startsWith('/api/schemes/')).length,1);
+ const saved=page.waitForResponse(r=>r.request().method()==='PUT');
+ await button(page,'Create lesson notes').click();
+ await editor(page).waitFor();
+ await saved;
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].body.revision,0);
+ const [created]=writes[0].body.value.projects;
+ assert.equal(created.subjectId,biology.id);
+ assert.equal(created.term,term);
+ assert.ok(created.weeks.length>1&&created.weeks.every(w=>typeof w.content==='string'));
+});
+
+test('changing staff selection cancels the older request without replacing the new week',async t=>{
+ const {page,start,responder,writes}=await setup(t,'editor');
+ responder.documents.workspace=multiple;
+ let release;
+ responder.hold.w=new Promise(r=>{release=r});
+ try{
+  await start();
+  await staffOpen(page);
+  await waitForText(page,'Loading lesson…');
+  await page.locator('.staff-pickers select').last().selectOption('w3');
+  await editor(page).waitFor();
+  release();
+  await wait(150);
+  assert.equal(await editor(page).innerText(),'Third week only');
+  assert.equal(writes.length,0);
+ }finally{release()}
+});
+
+test('selected week preview and Word download skip all other weeks and preserve the editor',async t=>{
+ const {page,start,responder,writes,urls}=await setup(t,'admin');
+ responder.documents.workspace=multiple;
+ await start();
+ await button(await biologyCard(page),'Open lesson editor').click();
+ await editor(page).waitFor();
+ await page.locator('.desk-menu summary').click();
+ await button(page,'Page setup and downloads').click();
+ await page.locator('.desk-menu summary').click();
+ await page.getByLabel('Export scope').selectOption('selected');
+ await page.locator('.export-week-list input').first().uncheck();
+ await page.locator('.export-week-list input').last().uncheck();
+ await button(page,'Show contents preview').click();
+ await waitForText(page.locator('.toc-preview'),'Second week only');
+ assert.equal(await page.locator('.export-week-preview').count(),1);
+ const download=page.waitForEvent('download');
+ await button(page,'Download Word (.docx)').click();
+ assert.match((await download).suggestedFilename(),/\.docx$/);
+ assert.deepEqual(lessonUrls(urls),['/api/lessons/p','/api/lessons/p/weeks/w','/api/lessons/p/weeks/w2']);
+ assert.equal(await editor(page).innerText(),'Cell walls');
+ assert.equal(writes.length,0);
+});
+
+test('combined Word and PDF exports load only checked projects and recover from failed reads',async t=>{
+ const {page,start,responder,writes,urls}=await setup(t,'admin',{export:503});
+ const chemistry=library.subjects.find(s=>s.classId==='ss-1'&&s.name.toLowerCase()==='chemistry');
+ responder.documents.workspace={...multiple,projects:[...multiple.projects,
+  {...project,id:'chem',subjectId:chemistry.id,subject:'Chemistry',name:'SS 1 Chemistry'}]};
+ await start();
+ await biologyCard(page);
+ await button(page,'Download class lesson notes').click();
+ await page.locator('.class-export-body .class-export-fields select').last().selectOption(term);
+ await button(page,'Clear selection').click();
+ await page.locator('.class-export-subjects label').filter({hasText:/^Biology/}).locator('input').check();
+ await waitForText(page,'1 selected · 3 saved weeks');
+ await button(page,'Download combined Word (.docx)').click();
+ await waitForText(page,'Download failed');
+ assert.deepEqual(lessonUrls(urls),['/api/lessons/p/export']);
+ delete responder.failures.export;
+ const word=page.waitForEvent('download');
+ await button(page,'Download combined Word (.docx)').click();
+ assert.match((await word).suggestedFilename(),/\.docx$/);
+ const pdf=page.waitForEvent('download',{timeout:20000});
+ await button(page,'Download PDF').click();
+ assert.match((await pdf).suggestedFilename(),/\.pdf$/);
+ assert.deepEqual(lessonUrls(urls),Array(3).fill('/api/lessons/p/export'));
+ assert.equal(writes.length,0);
+});
+
+test('an edited linked heading preserves other curriculum schemes and all unseen weeks',async t=>{
+ const {page,start,responder,writes,urls}=await setup(t,'admin');
+ const scheme=library.schemes.find(s=>s.term===term&&s.subjectId===biology.id);
+ const w={...project.weeks[0],content:'<h2>Cells</h2><p>Original paragraph</p>',sourceWeekId:scheme.weeks[0].id};
+ responder.documents.workspace={...workspace,projects:[{...project,sourceSchemeId:scheme.id,weeks:[w,cellProject.weeks[1]]}]};
+ await start();
+ await button(await biologyCard(page),'Open lesson editor').click();
+ await editor(page).waitFor();
+ await page.getByText('Loading linked scheme…').waitFor({state:'hidden'});
+ assert.ok(!urls.includes('/api/documents/curriculum'));
+ await editor(page).locator('h2').click();
+ await page.keyboard.press('End');
+ await page.keyboard.insertText(' edited');
+ await page.locator('.doc-save').getByText('Saved',{exact:true}).waitFor();
+ const saved=writes.find(r=>r.path==='/api/documents/curriculum');
+ assert.ok(saved);
+ assert.equal(saved.body.value.schemes.length,library.schemes.length);
+ const changed=saved.body.value.schemes.find(s=>s.id===scheme.id);
+ assert.equal(changed.weeks[0].topics[0].title,'Cells edited');
+ assert.deepEqual(changed.weeks.slice(1),scheme.weeks.slice(1));
+ assert.ok(saved.body.value.schemes.every(s=>s.weekCount===undefined&&s.weeks.length>0));
+ assert.deepEqual(lessonUrls(urls),['/api/lessons/p','/api/lessons/p/weeks/w']);
+});
+
+test('return to dashboard refreshes the last week on reopen without saving partial data',async t=>{
+ const {page,start,responder,writes,urls}=await setup(t,'admin');
+ responder.documents.workspace=multiple;
+ await start();
+ await button(await biologyCard(page),'Open lesson editor').click();
+ await editor(page).waitFor();
+ await page.locator('[title="Next week"]').click();
+ await editor(page).getByText('Second week only').waitFor();
+ await button(page,'Return to classes and subjects').click();
+ const card=page.locator('.subject-managed-card').filter({hasText:'Biology'});
+ await button(card,'Open lesson editor').waitFor();
+ responder.documents.workspace={...multiple,projects:[{...cellProject,weeks:cellProject.weeks.map(
+  w=>w.id==='w2'?{...w,content:'<p>Updated on another device</p>'}:w)},otherProject]};
+ await button(card,'Open lesson editor').click();
+ await editor(page).getByText('Updated on another device').waitFor();
+ assert.deepEqual(lessonUrls(urls).slice(-2),['/api/lessons/p','/api/lessons/p/weeks/w2']);
+ assert.equal(writes.length,0);
+});
+
+test('a failed first week leaves the other week titles available without reloading the directory',async t=>{
+ const {page,start,responder,urls,writes}=await setup(t,'admin',{w:503});
+ responder.documents.workspace=multiple;
+ await start();
+ await button(await biologyCard(page),'Open lesson editor').click();
+ await button(page,'Retry lesson').waitFor();
+ await button(page,'Week 2 · Diffusion').click();
+ await editor(page).getByText('Second week only').waitFor();
+ assert.deepEqual(lessonUrls(urls),['/api/lessons/p','/api/lessons/p/weeks/w','/api/lessons/p/weeks/w2']);
+ assert.equal(writes.length,0);
 });

@@ -121,7 +121,13 @@ export default function PagedEditor({editor,settings,title,context,documentKey,e
   }
 
   return <div className="paged-workbench">
-    <div className="paper-viewport" ref={frame}>
+    <div className="paper-viewport" ref={frame} onErrorCapture={e=>{
+      const image=e.target;
+      if(image instanceof HTMLImageElement){
+        image.alt=image.alt?'Image unavailable · '+image.alt:'Image unavailable';
+        image.classList.add('unavailable-figure');
+      }
+    }}>
       <div className="paper-scale-box" style={{width:g.width*scale,height:(total*pitch-PAGE_GAP)*scale}}>
         <div ref={sheets} className="sheet-stack" style={{...paperVariables(settings),width:g.width, transform:'scale('+scale+')'} as CSSProperties}>
           {Array.from({length:total},(_,i)=><article className="studio-sheet" data-sheet={i} aria-label={'Page '+(i+1)} key={i}

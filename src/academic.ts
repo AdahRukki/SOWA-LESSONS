@@ -23,10 +23,11 @@ export interface AcademicSubject { id:string; classId:ClassId; name:string; orde
 export interface SchemeTopic { id:string; title:string; subtopics:string[]; learningObjectives:string[]; contentOutline:string[]; activities:string[]; resources:string[]; order:number }
 export interface SchemeWeek { id:string; number:number; topics:SchemeTopic[]; notes:string }
 export interface SchemeOfWork {
+ weekCount?:number;topicCount?:number;
  id:string;sessionId:string;classId:ClassId;subjectId:string;term:Term;
  status:SchemeStatus;weeks:SchemeWeek[];approvedAt?:string;updatedAt:string;version:1
 }
-export interface AcademicLibrary {version:1;sessions:AcademicSession[];subjects:AcademicSubject[];schemes:SchemeOfWork[];classes?:AcademicClass[]}
+export interface AcademicLibrary {catalogue?:boolean;version:1;sessions:AcademicSession[];subjects:AcademicSubject[];schemes:SchemeOfWork[];classes?:AcademicClass[]}
 export function makeAcademicSession(startYear:number):AcademicSession {
  if(!Number.isInteger(startYear)||startYear<2000||startYear>2200)throw Error('Invalid academic session year');
  return {id:String(startYear)+'-'+String(startYear+1),label:String(startYear)+'/'+String(startYear+1),startsIn:startYear,active:false}

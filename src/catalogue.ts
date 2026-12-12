@@ -1,0 +1,183 @@
+import { validateAcademicLibrary, type AcademicLibrary, type SchemeOfWork } from './academic';
+import { adoptWorkspace, validateWorkspace, type StoredData } from './offlineStorage';
+import { readServer } from './serverStorage';
+import { invalidData, studioRequest, StudioError } from './studioApi';
+import type { ClassExportProject, SubjectExportGroup } from './classExportSelection';
+import type { Revision } from './EditorFormatting';
+
+export type WeekReference = { deferredWeek?: string; started?: boolean };
+export type ProjectReference = { weekCount?: number };
+const encoded = encodeURIComponent;
+const pathFor = (id: string) => '/api/lessons/' + encoded(id);
+const count = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+
+export async function readCurriculumIndex(signal: AbortSignal) {
+  const data = await readServer<AcademicLibrary>(
+    'curriculum',
+    signal,
+    (library) => {
+      if (library === null)
+        throw new StudioError('missing', 'The school curriculum has not been set up. Contact the administrator.');
+      if (
+        !Array.isArray(library.schemes) ||
+        library.schemes.some((s) => !s || !count(s.weekCount) || !count(s.topicCount))
+      )
+        throw invalidData(['Invalid scheme directory.']);
+      library.catalogue = true;
+      library.schemes = library.schemes.map((s) => ({ ...s, weeks: [] }));
+      const issues = validateAcademicLibrary(library);
+      if (issues.length) throw invalidData(issues);
+    },
+    'catalogue',
+  );
+  return data!;
+}
+
+export async function readWorkspaceIndex<T>(signal: AbortSignal): Promise<StoredData<T>> {
+  const data = await readServer<StoredData<T>>(
+    'workspace',
+    signal,
+    (workspace) => {
+      if (workspace === null) return;
+      if (!Array.isArray(workspace.projects) || workspace.projects.some((p: any) => !p || !count(p.weekCount)))
+        throw invalidData(['Invalid lesson directory.']);
+      workspace.projects = workspace.projects.map((p) => ({ ...p, weeks: [] }));
+      validateWorkspace(workspace);
+    },
+    'catalogue',
+  );
+  signal.throwIfAborted();
+  return adoptWorkspace(data);
+}
+
+function detail<T>(path: string, signal: AbortSignal | undefined, decode: (value: any) => T) {
+  return studioRequest(path, { signal }, 45000, (response) => {
+    if (!Number.isSafeInteger(response?.revision) || response.revision < 1 || !response.value) throw invalidData();
+    return decode(response.value);
+  });
+}
+
+export function readScheme(header: SchemeOfWork, library: AcademicLibrary, signal?: AbortSignal) {
+  if (header.weekCount === undefined) return Promise.resolve(header);
+  return detail<SchemeOfWork>('/api/schemes/' + encoded(header.id), signal, (s) => {
+    const issues = validateAcademicLibrary({ ...library, schemes: [s] });
+    if (
+      issues.length ||
+      s.id !== header.id ||
+      s.classId !== header.classId ||
+      s.subjectId !== header.subjectId ||
+      s.sessionId !== header.sessionId ||
+      s.term !== header.term ||
+      s.weekCount !== undefined
+    )
+      throw invalidData(issues);
+    return s;
+  });
+}
+
+export function readProject<T extends ClassExportProject>(
+  id: string,
+  signal?: AbortSignal,
+  mode: 'index' | 'full' | 'export' = 'index',
+) {
+  return detail<T>(pathFor(id) + (mode === 'index' ? '' : '/' + mode), signal, (p) => {
+    if (p.id !== id || !Array.isArray(p.weeks) || p.weekCount !== undefined) throw invalidData();
+    if (mode === 'index')
+      p.weeks = p.weeks.map((w: any) => {
+        if (!w || typeof w.deferredWeek !== 'string' || !w.deferredWeek || typeof w.started !== 'boolean')
+          throw invalidData();
+        return { ...w, content: '' };
+      });
+    validateWorkspace({ projects: [p], selected: id, updatedAt: '' });
+    return p;
+  });
+}
+export function readLesson<T extends { id: string; title: string; content: string }>(
+  id: string,
+  weekId: string,
+  signal?: AbortSignal,
+) {
+  return detail<T>(pathFor(id) + '/weeks/' + encoded(weekId), signal, (w) => {
+    if (w.id !== weekId || w.deferredWeek !== undefined || typeof w.title !== 'string' || typeof w.content !== 'string')
+      throw invalidData();
+    if (w.revisions !== undefined) {
+      if (
+        !Array.isArray(w.revisions) ||
+        w.revisions.some((r: any) => typeof r?.at !== 'string' || typeof r.deferredRevision !== 'string')
+      )
+        throw invalidData();
+      w.revisions = w.revisions.map((r: Revision) => ({ ...r, content: '' }));
+    }
+    return w;
+  });
+}
+export function projectHeader<T extends ClassExportProject>(p: T) {
+  const { id, name, className, subject, term, sessionId, classId, subjectId, sourceSchemeId } = p;
+  return {
+    id,
+    name,
+    className,
+    subject,
+    term,
+    sessionId,
+    classId,
+    subjectId,
+    sourceSchemeId,
+    weekCount: p.weeks.length,
+    weeks: [],
+  };
+}
+
+export function readHistory(id: string, weekId: string, signal?: AbortSignal) {
+  return detail<Revision[]>(pathFor(id) + '/weeks/' + encoded(weekId) + '/history', signal, (w) => {
+    if (
+      w.id !== weekId ||
+      !Array.isArray(w.revisions) ||
+      w.revisions.some((r: any) => typeof r?.at !== 'string' || typeof r?.content !== 'string')
+    )
+      throw invalidData();
+    return w.revisions;
+  });
+}
+
+// Load only the checked weeks. Keep original numbering and unsaved local edits.
+// Serial reads bound peak traffic on the shared VPS. Never mutate the save baseline.
+export async function prepareWeeks<T extends ClassExportProject>(
+  project: T,
+  ids: string[],
+  progress?: (s: string) => void,
+  signal?: AbortSignal,
+): Promise<T> {
+  const pending = project.weeks.filter((w) => ids.includes(w.id) && w.deferredWeek);
+  if (!pending.length) return project;
+  const weeks = project.weeks.slice();
+  for (const [i, w] of pending.entries()) {
+    progress?.('Loading week ' + (i + 1) + ' of ' + pending.length + '…');
+    weeks[weeks.indexOf(w)] = await readLesson(project.id, w.id, signal);
+  }
+  return { ...project, weeks };
+}
+export async function prepareGroups(groups: SubjectExportGroup[], progress: (s: string) => void) {
+  const result: SubjectExportGroup[] = [];
+  const count = groups.reduce((n, g) => n + g.projects.length, 0);
+  let current = 0;
+  for (const group of groups) {
+    const projects: ClassExportProject[] = [];
+    for (const p of group.projects) {
+      progress('Loading lesson document ' + ++current + ' of ' + count + '…');
+      const full = await readProject<ClassExportProject>(p.id, undefined, 'export');
+      if (
+        !full.weeks.length ||
+        full.weeks.length !== (p.weekCount ?? p.weeks.length) ||
+        p.term !== full.term ||
+        p.classId !== full.classId ||
+        p.subjectId !== full.subjectId ||
+        p.sessionId !== full.sessionId
+      )
+        throw Error('A selected lesson has changed. Refresh the list before downloading.');
+      projects.push(full);
+    }
+    result.push({ ...group, projects });
+  }
+  return result;
+}
