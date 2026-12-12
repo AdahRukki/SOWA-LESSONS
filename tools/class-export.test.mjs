@@ -32,3 +32,31 @@ test('subject export groups same-named subjects by class and preserves session a
  assert.deepEqual(result.map(g=>[g.name,g.projects.map(p=>p.id)]),[['Basic 3',['p']],['Basic 4',['p4']]]);
  assert.equal(result[1].projects[0].weeks[0].content,'Original');
 });
+
+import {loadSs3Package} from '../server/ss3Package.mjs';
+import {planLessonImport} from '../server/lessonPackageImport.mjs';
+
+test('SS3 subject and class views keep all 36 weeks attached to their own course',async()=>{
+ const batch=await loadSs3Package();
+ const initial={version:1,sessions:[{id:batch.sessionId,active:true}],classes:[{id:'ss-3',name:'SS 3',active:true,stage:'Senior Secondary',rank:1}],subjects:[],schemes:[]};
+ const {curriculum,workspace}=planLessonImport(initial,{projects:[]},batch);
+ const projects=workspace.projects;
+ const [agric,civic,crs]=projects;
+ const examples=[...projects,{...agric,id:'bad-subject',subjectId:civic.subjectId},
+  {...agric,id:'bad-scheme',sourceSchemeId:crs.sourceSchemeId},
+  {...agric,id:'bad-label',subject:'Civic Education'},
+  {...civic,id:'bad-class',classId:'ss-2'},
+  {...crs,id:'bad-year',sessionId:'2025-2026'},
+  {...crs,id:'bad-term',term:'First Term'}];
+ const groups=classExportGroups(curriculum,examples,'ss-3','SS 3',batch.sessionId,'Second Term');
+ assert.equal(groups.length,3);
+ for(const [i,g] of groups.entries()){
+  assert.deepEqual(g.projects,[projects[i]]);
+  assert.equal(g.projects[0].weeks.length,12);
+  const bySubject=subjectClassGroups(curriculum,examples,subjectKey(g.name),batch.sessionId,'Second Term','Senior Secondary');
+  assert.deepEqual(bySubject.map(x=>x.projects),[[projects[i]]]);
+ }
+ const legacy={...crs,id:'legacy',subject:'CRS',className:'SS3',classId:undefined,subjectId:undefined,sourceSchemeId:undefined};
+ const list=classExportGroups(curriculum,[legacy],'ss-3','SS 3',batch.sessionId,'Second Term');
+ assert.deepEqual(list.map(g=>g.projects.length),[0,0,1]);
+});

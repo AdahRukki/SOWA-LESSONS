@@ -1,5 +1,6 @@
+import {ss3Subject} from '../shared/ss3Subjects.mjs';
 import type {AcademicLibrary,AcademicSubject,ClassId} from './academic';
-export const subjectNameKey=(name:string)=>name.trim().toLowerCase();
+export const subjectNameKey=(name:string,classId='')=>(ss3Subject(classId,name)??name).trim().toLowerCase();
 export function orderedClassSubjects(library:AcademicLibrary,classId:ClassId):AcademicSubject[]{
  return library.subjects.filter(s=>s.classId===classId).sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
 }
@@ -18,6 +19,6 @@ export function setSubjectActive(library:AcademicLibrary,classId:ClassId,id:stri
  return {...library,subjects:library.subjects.map(s=>s.id===id&&s.classId===classId?{...s,active}:s)};
 }
 export function missingBundledSubjects(library:AcademicLibrary,classId:ClassId,names:string[]):string[]{
- const known=new Set(orderedClassSubjects(library,classId).map(s=>subjectNameKey(s.name)));
- return [...new Map(names.filter(n=>!known.has(subjectNameKey(n))).map(n=>[subjectNameKey(n),n])).values()].sort((a,b)=>a.localeCompare(b));
+ const known=new Set(orderedClassSubjects(library,classId).map(s=>subjectNameKey(s.name,classId)));
+ return [...new Map(names.filter(n=>!known.has(subjectNameKey(n,classId))).map(n=>[subjectNameKey(n,classId),n])).values()].sort((a,b)=>a.localeCompare(b));
 }

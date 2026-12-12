@@ -2,9 +2,10 @@ import {readFile,writeFile,mkdir,stat} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
-import {planLessonImport,readLessonPackage} from '../server/lessonPackageImport.mjs';
+import {planLessonImport,readLessonPackage,lessonSubjectKey} from '../server/lessonPackageImport.mjs';
 
-const MiB=1024*1024;
+import {isDeepStrictEqual} from 'node:util';
+import {MiB, DOCUMENT_BYTES, SAVE_REQUEST_MIB, jsonBytes as bytes, checkImportSize} from '../server/importLimits.mjs';
 const args=process.argv.slice(2);
 const mode=args.shift();
 const packagePath=args.shift();
@@ -18,16 +19,20 @@ if(!process.env.DATABASE_URL)throw Error('Load the existing SOWA Lessons databas
 const appDir=resolve(process.env.SOWA_APP_DIR||'/var/www/sowa-lessons');
 const source=await readFile(join(appDir,'server/index.mjs'),'utf8');
 const limits=[...source.matchAll(/express\.json\(\s*\{\s*limit\s*:\s*['"](\d+)\s*mb['"]/gi)].map(m=>Number(m[1]));
-const sourceLimit=limits.length===1?limits[0]:null;
+// An archived importer can run alongside an earlier deployment. Only use the
+// patch-save path when both server and client implement it.
+const currentLimits=source.includes('limit:SAVE_REQUEST_MIB*MiB')
+ ?await readFile(join(appDir,'server/importLimits.mjs'),'utf8'):'';
+const sourceLimit=Number(/export const SAVE_REQUEST_MIB\s*=\s*(\d+)/.exec(currentLimits)?.[1])||(limits.length===1?limits[0]:null);
+const patchSaves=source.includes("app.patch('/api/workspace/changes'")&&
+ (await readFile(join(appDir,'src/offlineStorage.ts'),'utf8').catch(()=>'' )).includes("fetch('/api/workspace/changes'");
 const confirmed=opts['confirmed-request-limit-mib']===undefined?null:expect('confirmed-request-limit-mib');
-if(confirmed!==null&&(confirmed<1||confirmed>48))throw Error('Confirmed request capacity must be 1–48 MiB.');
-// Confirmed means the operator checked the running backend AND reverse proxy.
-// Never infer a running process's configuration from the on-disk file alone.
-const effective=sourceLimit===null?null:Math.min(sourceLimit,confirmed??20);
-const cap=effective===null?null:Math.max(0,Math.min(44,effective>=48?44:effective-1))*MiB;
-const bytes=x=>Buffer.byteLength(JSON.stringify(x));
+if(confirmed!==null&&(confirmed<1||confirmed>SAVE_REQUEST_MIB))throw Error('Invalid confirmed request capacity.');
+// An explicit lower proxy limit always wins. For full-document-only clients,
+// keep the conservative fallback until the operator verifies the running limit.
+const effective=sourceLimit===null?null:Math.min(sourceLimit,confirmed??(patchSaves?SAVE_REQUEST_MIB:20));
+const cap=effective===null?null:Math.min(DOCUMENT_BYTES,Math.max(0,effective-(effective>=48?4:1))*MiB);
 const mib=n=>Number((n/MiB).toFixed(3));
-const norm=s=>String(s??'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim();
 const require=createRequire(join(appDir,'package.json'));
 const {Pool}=require('pg');
 const batch=readLessonPackage(await readFile(resolve(packagePath)));
@@ -44,6 +49,7 @@ try{
  if(!cr||!wr)throw Error('Existing curriculum and workspace required; nothing changed.');
  const revision={curriculum:cr.revision,workspace:wr.revision};
  const matches=batch.projects.map(rec=>{
+  const norm=name=>lessonSubjectKey(rec.classId,name);
   const subjects=cr.value.subjects.filter(s=>s.classId===rec.classId&&norm(s.name)===norm(rec.subject));
   const ids=new Set(subjects.map(s=>s.id));
   const schemes=cr.value.schemes.filter(s=>s.classId===rec.classId&&ids.has(s.subjectId)&&s.sessionId===batch.sessionId&&s.term===rec.term);
@@ -56,16 +62,17 @@ try{
   for(const w of p.weeks??[])for(const m of String(w.content??'').matchAll(/data:image\/[^;]+;base64,([A-Za-z0-9+/=]+)/g)){images++;imageBytes+=m[0].length;}
   return {class:p.className??p.classId,subject:p.subject,term:p.term,sizeMiB:mib(bytes(p)),embeddedImages:images,embeddedImageTextMiB:mib(imageBytes)};
  }).sort((a,b)=>b.sizeMiB-a.sizeMiB).slice(0,10);
- console.log(JSON.stringify({mode,revision,documents:rows.map(r=>({key:r.key,revision:r.revision,updatedAt:r.updated_at,sizeMiB:mib(bytes(r.value))})),sourceRequestLimitMiB:sourceLimit,confirmedRunningRequestLimitMiB:confirmed,importCapacityMiB:cap===null?null:cap/MiB,targets:matches,largestProjects:top},null,2));
+ console.log(JSON.stringify({mode,revision,documents:rows.map(r=>({key:r.key,revision:r.revision,updatedAt:r.updated_at,sizeMiB:mib(bytes(r.value))})),sourceRequestLimitMiB:sourceLimit,patchSaves,confirmedRunningRequestLimitMiB:confirmed,importCapacityMiB:cap===null?null:cap/MiB,targets:matches,largestProjects:top},null,2));
  if(inspect){await client.query('ROLLBACK');console.log('Inspection complete. No database changes.');}
  else{
   if(apply&&(revision.curriculum!==expect('expect-curriculum')||revision.workspace!==expect('expect-workspace')))throw Error('REVISION CHANGED: review new database state and dry run again. Nothing written.');
   const result=planLessonImport(cr.value,wr.value,batch);
   const changes=[['curriculum',cr,result.curriculum],['workspace',wr,result.workspace]];
-  const sizes=changes.map(([key,previous,next])=>({key,beforeMiB:mib(bytes(previous.value)),afterMiB:mib(bytes(next)),increaseBytes:bytes(next)-bytes(previous.value)}));
+  const sizes=changes.map(([key,previous,next])=>{const before=bytes(previous.value),after=bytes(next);return {key,beforeMiB:mib(before),afterMiB:mib(after),increaseBytes:after-before}});
   const planHash=createHash('sha256').update(JSON.stringify({revision,packageHash,cap,sourceLimit,confirmed})).digest('hex');
   console.log(JSON.stringify({results:result.results,projectedSizes:sizes,planHash},null,2));
-  if(cap===null||changes.some(([, , next])=>bytes(next)>cap))throw Error('Projected documents exceed verified safe capacity. Confirm the running backend and proxy request limits or increase them safely. Nothing written.');
+  if(cap===null)throw Error('Unrecognised server request limit. Nothing written.');
+  for(const [key,,next] of changes)checkImportSize(key,bytes(next),cap);
   if(!apply){await client.query('ROLLBACK');console.log('DRY RUN PASSED. Database unchanged. Apply only after reviewing revisions, target and sizes.');}
   else{
    if(planHash!==opts['expect-plan'])throw Error('Plan hash mismatch: dry run again. Nothing written.');
@@ -75,7 +82,7 @@ try{
    await writeFile(backup,JSON.stringify({createdAt:new Date().toISOString(),rows}),{mode:0o600,flag:'wx'});
    if((await stat(backup)).size===0)throw Error('Backup is empty.');
    for(const [key,previous,next] of changes){
-    if(JSON.stringify(previous.value)===JSON.stringify(next))continue;
+    if(isDeepStrictEqual(previous.value,next))continue;
     const update=await client.query('UPDATE studio_documents SET value=$2,revision=revision+1,updated_at=now() WHERE key=$1 AND revision=$3',[key,JSON.stringify(next),previous.revision]);
     if(update.rowCount!==1)throw Error('Revision conflict: '+key);
    }

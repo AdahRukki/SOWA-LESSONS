@@ -1,4 +1,5 @@
 import express from 'express';
+import {SAVE_REQUEST_MIB,MiB} from './importLimits.mjs';
 import {installLessonPackageImport} from './lessonPackageImport.mjs';
 import pg from 'pg';
 import {initAuth,installAuth} from './auth.mjs';
@@ -13,10 +14,11 @@ const app=express();
 app.disable('x-powered-by');
 // The backend binds only to loopback. Enable this only for a trusted local reverse proxy.
 if(process.env.TRUST_LOCAL_PROXY==='1')app.set('trust proxy','loopback');
-// Keep whole-document saves above the importer's 40 MiB document budget.
-app.use(express.json({limit:'48mb'}));
+// Large payloads are parsed only on authenticated save routes.
+app.use(['/api/login','/api/users','/api/password'],express.json({limit:'100kb'}));
 await initAuth(pool);
 installAuth(app,pool,STUDIO_ORIGIN);
+app.use(['/api/documents','/api/workspace/changes','/api/lessons/:projectId/weeks'],express.json({limit:SAVE_REQUEST_MIB*MiB}));
 await pool.query('CREATE TABLE IF NOT EXISTS studio_documents (key text PRIMARY KEY, value jsonb NOT NULL, revision integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now())');
 const curriculumBootstrap=await ensureBundledCurriculum(pool);
 console.log('Curriculum ready',curriculumBootstrap);
@@ -76,5 +78,9 @@ app.patch('/api/lessons/:projectId/weeks/:weekId',async(req,res)=>{
   await client.query('COMMIT');res.json({ok:true,revision:row.revision+(result.changed?1:0)});
  }catch(error){await client.query('ROLLBACK').catch(()=>undefined);throw error}finally{client.release()}
 });
-app.use((err,req,res,next)=>{console.error(err.message);res.status(err.status===413?413:500).json({error:'Request failed'})});
+app.use((err,req,res,next)=>{
+ if(err.status===413)return res.status(413).json({error:'Request too large. Reduce the file size or save fewer changes at once.'});
+ if(err.status===400)return res.status(400).json({error:'Invalid request body.'});
+ console.error(err.message);res.status(500).json({error:'Request failed'});
+});
 app.listen(Number(process.env.PORT||3103),'127.0.0.1');
