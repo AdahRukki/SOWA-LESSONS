@@ -1,7 +1,7 @@
 name: Build verification
 on:
   push:
-    branches: [main, feature/centralised-architecture]
+    branches: [main, feature/centralised-architecture, feature/lesson-package-import]
   pull_request:
     branches: [main]
 jobs:
@@ -19,4 +19,4 @@ jobs:
       - name: TypeScript and production build
         run: node tools/check-source.mjs
       - name: Workspace unit tests
-        run: node --test tools/workspace.test.mjs tools/workspace-changes.test.mjs tools/workspace-storage.test.mjs tools/curriculum-install.test.mjs tools/class-export.test.mjs tools/subject-order.test.mjs
+        run: node --test tools/workspace.test.mjs tools/workspace-changes.test.mjs tools/workspace-storage.test.mjs tools/curriculum-install.test.mjs tools/class-export.test.mjs tools/subject-order.test.mjs tools/lesson-package-import.test.mjs

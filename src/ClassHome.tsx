@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import LessonPackageImport,{type ImportResult} from './LessonPackageImport';
 import ClassLessonExport from './ClassLessonExport';
 import SubjectWorkspace from './SubjectWorkspace';
 import type {ClassExportProject} from './classExportSelection';
@@ -15,10 +16,10 @@ import SubjectOverview from './SubjectOverview';
 import TemplateManager from './TemplateManager';
 import {getClasses,TERMS,type ClassId,type AcademicLibrary,type SchemeOfWork,type AcademicSubject,type Term} from './academic';
 
-type Props={library:AcademicLibrary;selected:ClassId|null;onSelect:(id:ClassId)=>void;onBack:()=>void;onOpenLegacy:()=>void;legacyCount:number;onLibraryChange:(next:AcademicLibrary)=>void;saved:boolean;saveError:string;onGenerate:(scheme:SchemeOfWork,subject:AcademicSubject)=>void;onOpenScopedEditor:(classId:ClassId,subjectId:string,term:Term)=>void;lastLesson?:{id:string;name:string};onResumeLastLesson:()=>void;legacyProjects:(LegacyProject & ClassExportProject)[];storageReady:boolean;onOpenLesson:(id:string)=>void;onMigrate:(projectId:string,classId:ClassId,subjectId:string,term:Term,sessionId:string)=>void};
-type Area='classes'|'curriculum'|'settings';
+type Props={importReady:boolean;onLessonImported:(rows:ImportResult[])=>Promise<void>;library:AcademicLibrary;selected:ClassId|null;onSelect:(id:ClassId)=>void;onBack:()=>void;onOpenLegacy:()=>void;legacyCount:number;onLibraryChange:(next:AcademicLibrary)=>void;saved:boolean;saveError:string;onGenerate:(scheme:SchemeOfWork,subject:AcademicSubject)=>void;onOpenScopedEditor:(classId:ClassId,subjectId:string,term:Term)=>void;lastLesson?:{id:string;name:string};onResumeLastLesson:()=>void;legacyProjects:(LegacyProject & ClassExportProject)[];storageReady:boolean;onOpenLesson:(id:string)=>void;onMigrate:(projectId:string,classId:ClassId,subjectId:string,term:Term,sessionId:string)=>void};
+type Area='classes'|'curriculum'|'settings'|'lessons-import';
 const groups=['Nursery','Primary','Junior Secondary','Senior Secondary'];
-export default function ClassHome({library,selected,onSelect,onBack,onOpenLegacy,legacyCount,onLibraryChange,saved,saveError,onGenerate,onOpenScopedEditor,lastLesson,onResumeLastLesson,legacyProjects,onMigrate,onOpenLesson,storageReady}:Props){
+export default function ClassHome({library,selected,onSelect,onBack,onOpenLegacy,legacyCount,onLibraryChange,saved,saveError,onGenerate,onOpenScopedEditor,lastLesson,onResumeLastLesson,legacyProjects,onMigrate,onOpenLesson,storageReady,importReady,onLessonImported}:Props){
  const [area,setArea]=useState<Area>('classes');
  const [view,setView]=useState<'class'|'subject'>(()=>localStorage.getItem('sowa-browse-view')==='subject'?'subject':'class');
  const switchView=(next:'class'|'subject')=>{setView(next);localStorage.setItem('sowa-browse-view',next);setOpenedSubject(null);setOverviewSubject(null);onBack()};
@@ -43,10 +44,11 @@ export default function ClassHome({library,selected,onSelect,onBack,onOpenLegacy
   <nav className="studio-main-nav" aria-label="Main navigation">
    <button type="button" className={area==='classes'?'active':''} onClick={()=>go('classes')}>Classes &amp; Subjects</button>
    <button type="button" className={area==='curriculum'?'active':''} onClick={()=>go('curriculum')}>Curriculum Import</button>
+   <button type="button" className={area==='lessons-import'?'active':''} onClick={()=>go('lessons-import')}>Import Lesson Notes</button>
    <button type="button" className={area==='settings'?'active':''} onClick={()=>go('settings')}>Settings &amp; Tools</button>
   </nav>
   {area==='classes'&&<div className="class-export-select" role="group" aria-label="Browse lesson notes"><button type="button" aria-pressed={view==='class'} className={view==='class'?'active':''} onClick={()=>switchView('class')}>By class</button><button type="button" aria-pressed={view==='subject'} className={view==='subject'?'active':''} onClick={()=>switchView('subject')}>By subject</button></div>}
-  {area==='settings'?<section className="studio-settings"><div className="academic-intro"><h1>Settings &amp; Tools</h1><p>Manage academic sessions, classes, backups and legacy lesson notes.</p></div><div className="studio-tool-grid">
+  {area==='lessons-import'?<LessonPackageImport ready={importReady} onImported={onLessonImported}/>:area==='settings'?<section className="studio-settings"><div className="academic-intro"><h1>Settings &amp; Tools</h1><p>Manage academic sessions, classes, backups and legacy lesson notes.</p></div><div className="studio-tool-grid">
    <button type="button" onClick={()=>setTool('sessions')}>Academic Sessions<small>Select or create a school year</small></button>
    <button type="button" onClick={()=>setTool('classes')}>Manage Classes<small>Rename, reorder, add or hide classes</small></button>
    <button type="button" onClick={()=>setTool('backup')}>Backups &amp; Recovery<small>Protect or restore curriculum</small></button>

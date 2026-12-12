@@ -1,4 +1,5 @@
 import express from 'express';
+import {installLessonPackageImport} from './lessonPackageImport.mjs';
 import pg from 'pg';
 import {initAuth,installAuth} from './auth.mjs';
 import {replaceLessonContent} from './workspace.mjs';
@@ -24,6 +25,7 @@ app.post('/api/curriculum/install',async(req,res)=>{
  const result=await ensureBundledCurriculum(pool);
  res.status(result.installed?201:200).json(result);
 });
+installLessonPackageImport(app,pool,express);
 const allowed=new Set(['curriculum','workspace']);
 app.get('/api/documents/:key',async(req,res)=>{
  if(!allowed.has(req.params.key))return res.sendStatus(404);
