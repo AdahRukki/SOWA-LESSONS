@@ -1,0 +1,19 @@
+.lesson-breadcrumb-dock{position:sticky;top:var(--lesson-nav-top,0px);z-index:5;background:#fff;border:1px solid #cbd9e1;padding:7px 10px;display:grid;gap:6px;min-width:0}
+.lesson-breadcrumb-path{display:flex;align-items:center;gap:7px;font-size:12px;color:#526a79;min-width:0;white-space:nowrap}
+.lesson-breadcrumb-path span[title]{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.lesson-breadcrumb-path strong{color:#07599e;flex-shrink:0}
+.lesson-breadcrumb-path small{margin-left:auto;flex-shrink:0;color:#526a79}
+.lesson-breadcrumb-actions{display:flex;gap:8px;flex-wrap:wrap}
+.lesson-nav-group{display:flex;align-items:center;gap:3px;flex:1 1 250px;min-width:0}
+.lesson-nav-group button,.lesson-nav-group select{background:white;color:#244457;border:1px solid #cbd9e1;border-radius:5px;min-height:30px;font:500 12px system-ui}
+.lesson-nav-group button{display:inline-flex;align-items:center;gap:2px;padding:3px 5px;white-space:nowrap}
+.lesson-nav-group button:disabled{opacity:.35;cursor:default}
+.lesson-nav-group select{flex:1;min-width:0;width:0;padding:4px}
+.lesson-nav-group :is(button,select):focus-visible,.sheet-folio button:focus-visible{outline:2px solid #1677ac;outline-offset:2px}
+.sheet-running .sheet-page-breadcrumb{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2}
+.sheet-running strong{flex-shrink:0;max-width:40%;overflow:hidden;text-overflow:ellipsis}
+.studio-sheet .sheet-folio[data-page-navigation]{display:flex;align-items:center;justify-content:center;gap:12px;padding:0 var(--sheet-margin)}
+.sheet-folio[data-page-navigation] button{background:none;border:0;color:#07599e;font:inherit;cursor:pointer;padding:2px 3px;white-space:nowrap}
+.sheet-folio[data-page-navigation] button:disabled{opacity:.3;cursor:default}
+@media(max-width:650px){.lesson-breadcrumb-dock{padding:5px 6px}.lesson-nav-group{flex-basis:100%}.lesson-breadcrumb-path{font-size:11px}}
+@media print{.lesson-breadcrumb-dock,.sheet-folio[data-page-navigation] button{display:none!important}}

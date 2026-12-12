@@ -27,11 +27,13 @@ export default function LessonBody({
   week,
   canEdit,
   onStateChange,
+  onSelectWeek,
 }: {
   project: Project;
   week: Week;
   canEdit: boolean;
   onStateChange: (state: { dirty: boolean; busy: boolean }) => void;
+  onSelectWeek: (id:string)=>void;
 }) {
   const [original, setOriginal] = useState(week.content),
     [draft, setDraft] = useState<string | null>(null),
@@ -209,6 +211,10 @@ export default function LessonBody({
         title={lessonHeading(week, project.weeks.indexOf(week) + 1)}
         context={lessonContext(project)}
         settings={DEFAULT_SETTINGS}
+        weeks={project.weeks}
+        currentWeekId={week.id}
+        onSelectWeek={onSelectWeek}
+        weekNavigationDisabled={busy}
       />
     </section>
   );

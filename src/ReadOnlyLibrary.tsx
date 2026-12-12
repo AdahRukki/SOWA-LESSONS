@@ -139,6 +139,7 @@ export function ReadOnlyLibrary({ canEdit = false }: { canEdit?: boolean }) {
                 week={week}
                 canEdit={canEdit}
                 onStateChange={setLessonState}
+                onSelectWeek={switchWeek}
               />
             </DeferredView>
           ) : !projects.length ? (

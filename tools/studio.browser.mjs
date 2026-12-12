@@ -656,3 +656,45 @@ test('existing image can move between paragraphs without duplication',async t=>{
  await page.keyboard.press('Control+z');assert.equal(await source.count(),1);
  await transfer.dispose();
 });
+
+test('lesson breadcrumb navigates topics and weeks for staff without losing the current note',async t=>{
+ const {page,start,responder,writes}=await setup(t,'editor');
+ const w1={...project.weeks[0],content:'<h2>Cells</h2><p>First topic</p><h2>Tissues</h2><p>Second topic</p>'};
+ const w2={id:'w2',title:'Organs',content:'<h2>Organs</h2><p>Next week</p>'};
+ responder.documents.workspace={...workspace,projects:[{...project,weeks:[w1,w2]}]};
+ await start();await staffOpen(page);await editor(page).waitFor();
+ const nav=page.getByRole('navigation',{name:'Lesson breadcrumb'});
+ await nav.waitFor();
+ assert.match(await nav.innerText(),/SS 1.*Biology.*Second Term/s);
+ await page.getByLabel('Jump to lesson topic').getByRole('option',{name:'2. Tissues'}).waitFor({state:'attached'});
+ await button(nav,'Next lesson topic').click();
+ assert.equal(await page.getByLabel('Jump to lesson topic').inputValue(),'1');
+ assert.equal(writes.length,0);
+ await button(nav,'Previous lesson topic').click();
+ assert.equal(await page.getByLabel('Jump to lesson topic').inputValue(),'0');
+ await button(nav,'Next lesson week').click();
+ await editor(page).getByText('Next week').waitFor();
+ assert.equal(await page.getByLabel('Jump to lesson week').inputValue(),'w2');
+ assert.ok(await button(nav,'Next lesson week').isDisabled());
+ await button(nav,'Previous lesson week').click();
+ await editor(page).getByText('First topic').waitFor();
+ assert.equal(writes.length,0);
+ await replaceText(page,'Keep my unsaved note');
+ page.once('dialog',dialog=>dialog.dismiss());
+ await button(nav,'Next lesson week').click();
+ assert.match(await editor(page).textContent(),/Keep my unsaved note/);
+ assert.equal(await page.getByLabel('Jump to lesson week').inputValue(),'w');
+});
+test('admin breadcrumb jumps to a different week using existing save navigation',async t=>{
+ const {page,start,responder,writes}=await setup(t,'admin');
+ responder.documents.workspace=multiple;
+ await start();await button(await biologyCard(page),'Open lesson editor').click();
+ await editor(page).waitFor();
+ const nav=page.getByRole('navigation',{name:'Lesson breadcrumb'});
+ await button(nav,'Next lesson week').click();
+ await editor(page).getByText('Second week only').waitFor();
+ assert.equal(await page.getByLabel('Jump to lesson week').inputValue(),'w2');
+ await page.getByLabel('Jump to lesson week').selectOption('w');
+ await editor(page).getByText('Cell walls').waitFor();
+ assert.equal(writes.length,0);
+});
