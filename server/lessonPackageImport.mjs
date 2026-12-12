@@ -135,8 +135,8 @@ export function installLessonPackageImport(app,pool,express){
    const cr=rows.find(x=>x.key==='curriculum'),wr=rows.find(x=>x.key==='workspace');
    const result=planLessonImport(cr?.value,wr?.value??{projects:[],selected:'',updatedAt:new Date().toISOString()},batch);
    const changes=[['curriculum',cr?.value,result.curriculum],['workspace',wr?.value,result.workspace]];
-   // Paired with the 48 MiB JSON request limit in server/index.mjs. Keep 8 MiB headroom for save envelopes.
-   if(changes.some(([, , next])=>Buffer.byteLength(JSON.stringify(next))>40*1024*1024))fail('Import would exceed the 40 MiB workspace safety limit.',409);
+   // Paired with the 48 MiB JSON request limit in server/index.mjs. Keep 4 MiB headroom for save envelopes.
+   if(changes.some(([, , next])=>Buffer.byteLength(JSON.stringify(next))>44*1024*1024))fail('Import would exceed the 44 MiB workspace safety limit.',409);
    for(const [key,previous,next] of changes)if(JSON.stringify(previous)!==JSON.stringify(next)){
     if(previous===undefined)await client.query('INSERT INTO studio_documents(key,value) VALUES($1,$2)',[key,JSON.stringify(next)]);
     else await client.query('UPDATE studio_documents SET value=$2,revision=revision+1,updated_at=now() WHERE key=$1',[key,JSON.stringify(next)]);
