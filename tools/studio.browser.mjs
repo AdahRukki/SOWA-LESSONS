@@ -64,7 +64,8 @@ async function setup(t,role,failures={},init){
     if(request.method()!=='GET'){
       writes.push({path,body:request.postDataJSON(),headers:request.headers()});
       if(responder.hold.save)await responder.hold.save;
-      return result(responder.saveStatus,{ok:true,revision:writes.length+1});
+      const body=writes.at(-1).body;
+      return result(responder.saveStatus,{ok:true,revision:path==='/api/documents/curriculum'?body.revision+1:writes.length+1});
     }
     if(path.startsWith('/api/catalogue/')||key==='me')requests.push(key);
     if(responder.hold[key])await responder.hold[key];
@@ -318,7 +319,9 @@ test('retrying lessons leaves failed curriculum changes, navigation and manual s
   await waitForText(page,'Saved to server');
   assert.equal(writes.length,2);
   assert.equal(writes[0].path,'/api/documents/curriculum');
-  assert.equal(writes[1].body.value.subjects.at(-1).name,'Science club');
+  assert.deepEqual(writes[0].body,writes[1].body);
+  assert.deepEqual(Object.keys(writes[1].body.changes),['subjects']);
+  assert.equal(writes[1].body.changes.subjects.put[0].name,'Science club');
   assert.equal(requests.filter(k=>k==='curriculum').length,1);
 });
 
@@ -538,11 +541,15 @@ test('an edited linked heading preserves other curriculum schemes and all unseen
  await page.locator('.doc-save').getByText('Saved',{exact:true}).waitFor();
  const saved=writes.find(r=>r.path==='/api/documents/curriculum');
  assert.ok(saved);
- assert.equal(saved.body.value.schemes.length,library.schemes.length);
- const changed=saved.body.value.schemes.find(s=>s.id===scheme.id);
+ assert.equal(urls.filter(path=>path==='/api/documents/curriculum').length,1);
+ assert.deepEqual(Object.keys(saved.body.changes),['schemes']);
+ assert.equal(saved.body.changes.schemes.put.length,1);
+ const [changed]=saved.body.changes.schemes.put;
+ assert.equal(changed.id,scheme.id);
  assert.equal(changed.weeks[0].topics[0].title,'Cells edited');
  assert.deepEqual(changed.weeks.slice(1),scheme.weeks.slice(1));
- assert.ok(saved.body.value.schemes.every(s=>s.weekCount===undefined&&s.weeks.length>0));
+ assert.equal(changed.weekCount,undefined);
+ assert.ok(JSON.stringify(saved.body).length<JSON.stringify(library).length/50);
  assert.deepEqual(lessonUrls(urls),['/api/lessons/p','/api/lessons/p/weeks/w']);
 });
 
@@ -731,4 +738,86 @@ test('phone class dashboard keeps tabs and class cards inside viewport',async t=
  }
  await button(await biologyCard(page),'Open lesson editor').click();await editor(page).waitFor();
  assert.equal(await page.locator('.continuous-live').count(),1);
+});
+
+test('an old partial curriculum draft restores just the reviewed week and ignores unopened schemes',async t=>{
+ const {page,start,writes}=await setup(t,'admin');
+ await start();
+ await button(page,'Settings & Tools').click();
+ await page.getByRole('button',{name:/Backups & Recovery/}).click();
+ const file=page.getByLabel('Open curriculum draft (.json)');
+ await file.waitFor();
+ const target=library.schemes.find(s=>s.term===term&&s.subjectId===biology.id);
+ const draft=structuredClone(target);
+ draft.weeks[0].topics[0].title='Recovered heading from an old tab';
+ const partial={...library,catalogue:true,schemes:library.schemes.map(s=>s.id===draft.id?draft:{
+  id:s.id,classId:s.classId,subjectId:s.subjectId,sessionId:s.sessionId,term:s.term,weeks:[],weekCount:s.weeks.length,topicCount:0
+ })};
+ await file.setInputFiles({name:'sowa-curriculum-draft.json',mimeType:'application/json',
+  buffer:Buffer.from(JSON.stringify({format:'sowa-academic-library-v1',updatedAt:new Date().toISOString(),library:partial}))});
+ const review=page.getByRole('region',{name:'Review curriculum draft'});
+ await review.locator('summary').filter({hasText:/SS 1.*Biology.*Week 1/}).click();
+ await waitForText(page,'Recovered heading from an old tab');
+ assert.equal(writes.length,0);
+ page.once('dialog',d=>d.accept());
+ const save=page.waitForResponse(r=>r.request().method()==='PATCH');
+ await button(page,'Restore this week').click();
+ await save;
+ assert.equal(writes.length,1);
+ assert.deepEqual(Object.keys(writes[0].body.changes),['schemes']);
+ const {put,remove}=writes[0].body.changes.schemes;
+ assert.deepEqual(remove,[]);
+ assert.equal(put.length,1);
+ assert.equal(put[0].id,target.id);
+ assert.deepEqual(put[0].weeks,draft.weeks);
+});
+
+test('admin can install, find and open all three SS3 subjects without mixing their weeks',async t=>{
+ const {planLessonImport}=await import('../server/lessonPackageImport.mjs');
+ const {loadSs3Package}=await import('../server/ss3Package.mjs');
+ const batch=await loadSs3Package();
+ const {page,start,responder,urls}=await setup(t,'admin');
+ const next=planLessonImport(library,workspace,batch,{fillMissing:true});
+ await page.route('**/api/lessons/import-ss3',async route=>{
+  assert.equal(route.request().headers()['x-studio-account'],'admin/admin1');
+  responder.documents={curriculum:next.curriculum,workspace:next.workspace};
+  await route.fulfill({status:200,json:{ok:true,results:next.results,changed:['curriculum','workspace']}});
+ });
+ await start();
+ await button(page,'Import Lesson Notes').click();
+ await button(page,'Install SS3 lessons').click();
+ await waitForText(page,'Import complete.');
+ for(const r of next.results)await button(page,'Open '+r.subject).waitFor();
+ assert.ok(!urls.includes('/api/documents/workspace'));
+ assert.ok(!urls.includes('/api/documents/curriculum'));
+ await button(page,'Classes & Subjects').click();
+ for(const r of next.results){
+  const card=page.locator('.subject-managed-card').filter({hasText:r.subject});
+  await button(card,'Open lesson editor').click();
+  await editor(page).waitFor();
+  const expected=next.workspace.projects.find(p=>p.id===r.projectId).weeks[0];
+  await waitForText(page,expected.title);
+  assert.ok(urls.includes('/api/lessons/'+encodeURIComponent(r.projectId)+'/weeks/'+encodeURIComponent(expected.id)));
+  await button(page,'Return to classes and subjects').click();
+ }
+});
+
+test('searching SS3 CRS clears the previous lesson, including its week selector',async t=>{
+ const {page,start,responder,writes}=await setup(t,'teacher');
+ const crs={...project,id:'crs',name:'SS 3 Christian Religious Studies',classId:'ss-3',className:'SS 3',
+  subject:'Christian Religious Studies',subjectId:'crs',weeks:[{id:'faith',title:'Faith',content:'<p>Faith and works</p>'}]};
+ responder.documents.workspace={...workspace,projects:[project,crs]};
+ await start();
+ await staffOpen(page);
+ await editor(page).waitFor();
+ await page.getByLabel('Find lesson').fill('SS3 CRS');
+ const selects=page.locator('.staff-pickers select');
+ assert.equal(await selects.first().inputValue(),'');
+ assert.equal(await selects.last().inputValue(),'');
+ assert.equal(await selects.first().locator('option').count(),2);
+ assert.equal(await editor(page).count(),0);
+ await staffOpen(page,'crs','faith');
+ await editor(page).waitFor();
+ assert.equal(await editor(page).innerText(),'Faith and works');
+ assert.equal(writes.length,0);
 });

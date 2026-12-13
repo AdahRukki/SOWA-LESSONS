@@ -183,6 +183,64 @@ test('PostgreSQL, authentication, read diagnostics and safe recovery',async t=>{
   const tampered={...reordered,weeks:[{...reordered.weeks[0],deferredWeek:'invalid'},edit.after]};
   assert.equal((await write([{...structural,before:reordered,after:tampered}])).status,409);
  });
+ await t.test('one curriculum patch survives lost replies and stale tabs cannot replace it',async()=>{
+  const doc='documents/curriculum';
+  const {value,revision}=await (await ask(doc,{cookie:admin})).json();
+  const subject=value.subjects[0];
+  const changed={...subject,name:'Saved subject'};
+  const body={revision,changes:{subjects:{put:[changed],remove:[]}}};
+  const send=(body,cookie=admin)=>ask(doc,{cookie,method:'PATCH',body});
+  assert.equal((await send(body,teacher)).status,403);
+  assert.equal((await send(body,editor)).status,403);
+  assert.equal((await send({revision,changes:{schemes:{put:[{...value.schemes[0],weekCount:1,weeks:[]}],remove:[]}}})).status,400);
+  assert.equal((await send({revision,changes:{schemes:{put:[{...value.schemes[0],subjectId:'wrong'}],remove:[]}}})).status,400);
+  const replies=await Promise.all([send(body),send(body)]);
+  for(const response of replies){
+   assert.equal(response.status,200);
+   assert.deepEqual(await response.json(),{revision:revision+1});
+  }
+  assert.equal((await send({revision,changes:{subjects:{put:[subject],remove:[]}}})).status,409);
+  const after=await (await ask(doc,{cookie:admin})).json();
+  value.subjects[0]=changed;
+  assert.deepEqual(after,{revision:revision+1,value});
+  // An older editor may have a full document PUT in flight during rollout.
+  const retry=()=>ask(doc,{cookie:admin,method:'PUT',body:{revision,value}});
+  assert.equal((await retry()).status,200);
+  value.subjects[0]=subject;
+  assert.equal((await retry()).status,409);
+  assert.equal((await send({revision:revision+1,changes:{subjects:{put:[subject],remove:[]}}})).status,200);
+  assert.equal((await send(body)).status,409);
+  assert.equal((await ask('documents/curriculum-last-save-v1',{cookie:admin})).status,404);
+  // Seed a pre-existing draft, then edit a different scheme through the API.
+  const draft={...value.schemes[1],status:'draft'};
+  delete draft.approvedAt;
+  await pool.query("UPDATE studio_documents SET value=jsonb_set(value,'{schemes,1}',$1::jsonb) WHERE key='curriculum'",[JSON.stringify(draft)]);
+  const edited=structuredClone(value.schemes[0]);
+  edited.weeks[0].notes='One changed week';
+  const update={revision:revision+2,changes:{schemes:{put:[edited],remove:[]}}};
+  assert.equal((await send(update)).status,200);
+  const saved=await (await ask(doc,{cookie:teacher})).json();
+  assert.deepEqual(saved.value.schemes[0],edited);
+  assert.deepEqual(saved.value.schemes[1],draft);
+ });
+ await t.test('SS3 admin install is separate, visible in both directories, and repeatable',async()=>{
+  const install=cookie=>ask('lessons/import-ss3',{method:'POST',cookie});
+  assert.equal((await install(teacher)).status,403);
+  const first=await (await install(admin)).json();
+  assert.equal(first.ok,true);
+  assert.equal(first.results.length,3);
+  const {value:curriculum}=await (await ask('catalogue/curriculum',{cookie:teacher})).json();
+  const {value:workspace}=await (await ask('catalogue/workspace',{cookie:teacher})).json();
+  for(const r of first.results){
+   const p=workspace.projects.find(p=>p.id===r.projectId);
+   assert.equal(p.weekCount,12);
+   assert.equal(p.subjectId,r.subjectId);
+   assert.equal(p.classId,'ss-3');
+   assert.ok(curriculum.subjects.some(s=>s.active&&s.id===p.subjectId&&s.classId===p.classId));
+   assert.ok(curriculum.schemes.some(s=>s.id===p.sourceSchemeId&&s.subjectId===p.subjectId&&s.weekCount===12));
+  }
+  assert.deepEqual((await (await install(admin)).json()).changed,[]);
+ });
  await t.test('a cancelled read during a lock is logged once and a fresh read succeeds',async()=>{
   const lock=await pool.connect();
   const id=randomUUID();

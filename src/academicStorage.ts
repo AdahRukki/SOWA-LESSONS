@@ -1,5 +1,5 @@
 import {createAcademicLibrary,validateAcademicLibrary,type AcademicLibrary} from './academic';
-import {readServer,writeServer} from './serverStorage';
+import {readServer,writeCurriculum} from './serverStorage';
 import {invalidData,StudioError} from './studioApi';
 import {mergeCurriculum} from './academicBackupUtils';
 const DB_NAME='sowa-lessons-academic';
@@ -110,16 +110,8 @@ export async function readLocalAcademicLibrary():Promise<AcademicLibrary>{
  }
 }
 export async function writeAcademicLibrary(value:AcademicLibrary):Promise<void>{
- // Heading changes can update a single linked scheme while the other
- // schemes are still headers. Only merge with the exact revision we read.
- if(value.catalogue){
-  const original=await readAcademicLibrary(undefined,true);
-  const changed=new Map(value.schemes.filter(s=>s.weekCount===undefined).map(s=>[s.id,s]));
-  value={...original,schemes:original.schemes.map(s=>changed.get(s.id)??s)};
- }
- if(value.schemes.some(s=>s.weekCount!==undefined))throw Error('Cannot save an incomplete curriculum.');
  const problems=validateAcademicLibrary(value);if(problems.length)throw Error(problems[0]);
- await writeServer('curriculum',value);
+ await writeCurriculum(value);
 }
 export async function writeLocalAcademicLibrary(value:AcademicLibrary):Promise<void>{
  const db=await openAcademicDB();

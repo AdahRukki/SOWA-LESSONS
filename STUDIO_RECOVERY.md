@@ -1,6 +1,14 @@
 # SOWA Lessons recovery release
 
-This change covers the first two phases of the reliability plan. It keeps the existing document schema, roles, editor and export formats. It adds no migration or deployment action. The existing server still runs its usual startup checks and curriculum setup.
+## SS3 and curriculum saves
+
+- Before updating, use **Download curriculum draft** in any tab with a save warning. Retry the save while that tab is open. Keep a copy of the file until you verify the changes on the server.
+- From **Settings & Tools → Backups & Recovery**, compare a draft saved on this device or open the downloaded file. Check the class, subject, term and week. Restore only the week you reviewed. A draft can be older than the server copy. The comparison covers topics and notes for matching weeks. A complete backup can separately add missing records.
+- Curriculum saves send only the changed records. A timeout or lost connection triggers one automatic retry with the same revision and changes. The last confirmed request has a private receipt in the existing documents table. A different request using a stale revision is rejected. The existing PUT endpoint remains available for earlier tabs.
+- **Import Lesson Notes → Install SS3 lessons** checks the 2026/2027 Second Term package for Agricultural Science, Civic Education and Christian Religious Studies. Repeating this after a successful installation preserves teacher edits and skips unchanged records. Livestock Farming and Citizenship and Heritage Studies remain separate. The file upload cap is 12 MiB. The import budget per document is 60 MiB. Authenticated save requests allow up to 64 MiB in Express. A reverse proxy can enforce its own lower limit.
+- Run `git show "$revision:tools/deploy-ss3-saves.sh" | bash -s -- "$revision" --check` from the running checkout with the tested commit in `revision`. Use `--apply` for the staged rollout and import. This checks the build, tests the merge with local commits, backs up the old build, restarts the matching lessons API and checks the new save route before applying the package. Keep the printed private backups off the web root. If the import fails, the API update remains installed and the database transaction rolls back.
+
+## Earlier recovery release
 
 The reported asset `index-nBykfy3E.js` matched a local build of `151d89e`. The recovery branch starts at `153b4af`, which already contains the paginated editor. The filename match identifies a reproducible build of the incident asset. Confirm the active deployment separately. There is no verified cause for the original delay yet.
 

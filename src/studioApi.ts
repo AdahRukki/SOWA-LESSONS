@@ -71,6 +71,11 @@ export async function studioRequest<T>(
     status = result.status;
     const id = result.headers.get('X-Request-Id');
     if (id && /^[\da-f-]{36}$/i.test(id)) requestId = id;
+    if (path==='/api/documents/curriculum' && options.method==='PATCH') {
+      if (status===504||status===502) throw new StudioError('timeout','The server did not confirm the save. Your draft is still here.');
+      if (status===413) throw new StudioError('http','The curriculum exceeds the save limit. Download the draft before reducing the import.');
+      if (status===400) throw new StudioError('invalid','Check the class, subject and week links before retrying. Download your draft to keep a copy.');
+    }
     if (!result.ok) throw responseError(status);
     const text = await result.text();
     downloaded = performance.now();

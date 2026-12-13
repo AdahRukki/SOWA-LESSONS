@@ -16,7 +16,7 @@ export default function SubjectManager({onManage,classId,library,onChange,onOpen
  const active=subjects.filter(s=>s.active),archived=subjects.filter(s=>!s.active);
  const missing=missingBundledSubjects(library,classId,bundledNames);
  const commit=(next:AcademicLibrary,message:string)=>{if(next!==library)onChange(next);setError('');setNotice(message)};
- const unique=(value:string,exclude?:string)=>!subjects.some(s=>s.id!==exclude&&subjectNameKey(s.name)===subjectNameKey(value));
+ const unique=(value:string,exclude?:string)=>!subjects.some(s=>s.id!==exclude&&subjectNameKey(s.name,classId)===subjectNameKey(value,classId));
  function add(e:React.FormEvent){
   e.preventDefault();const title=name.trim();if(!title){setError('Enter a subject name.');return}
   if(!unique(title)){setError('This subject already exists. Restore it below if it was removed.');return}

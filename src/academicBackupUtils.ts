@@ -1,3 +1,4 @@
+import {subjectNameKey} from './subjectOrder';
 import type {AcademicLibrary} from './academic';
 import {getClasses,TERMS,validateAcademicLibrary} from './academic';
 export const BACKUP_FORMAT='sowa-academic-library-v1';
@@ -36,7 +37,7 @@ export function mergeCurriculum(current:AcademicLibrary,incoming:AcademicLibrary
  for(const s of incoming.sessions)if(!sessions.some(x=>x.id===s.id))sessions.push({...s,active:false});
  const subjectIds=new Map<string,string>();
  for(const s of incoming.subjects){
-  const matching=subjects.find(x=>x.id===s.id||x.classId===s.classId&&x.name.trim().toLowerCase()===s.name.trim().toLowerCase());
+  const matching=subjects.find(x=>x.id===s.id||x.classId===s.classId&&subjectNameKey(x.name,x.classId)===subjectNameKey(s.name,s.classId));
   if(matching){subjectIds.set(s.id,matching.id);continue}
   subjects.push({...s});subjectIds.set(s.id,s.id);
  }

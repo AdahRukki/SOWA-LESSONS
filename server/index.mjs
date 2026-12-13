@@ -1,4 +1,7 @@
 import express from 'express';
+import {installCurriculumSave} from './curriculumSave.mjs';
+import {SAVE_REQUEST_MIB,MiB} from './importLimits.mjs';
+import {installLessonPackageImport} from './lessonPackageImport.mjs';
 import pg from 'pg';
 import {sendDocument} from './documentResponse.mjs';
 import {requestTiming, timedQuery, requestError} from './requestTiming.mjs';
@@ -15,9 +18,12 @@ app.disable('x-powered-by');
 // The backend binds only to loopback. Enable this only for a trusted local reverse proxy.
 if(process.env.TRUST_LOCAL_PROXY==='1')app.set('trust proxy','loopback');
 app.use(requestTiming);
-app.use(express.json({limit:'20mb'}));
+app.get('/api/me',(_req,res,next)=>{res.set('X-Studio-Curriculum-Save','patch-v1');next()});
+// Large payloads are parsed only on authenticated save routes.
+app.use(['/api/login','/api/users','/api/password'],express.json({limit:'100kb'}));
 await initAuth(pool);
 installAuth(app,pool,STUDIO_ORIGIN);
+app.use(['/api/documents','/api/workspace/changes','/api/lessons/:projectId/weeks'],express.json({limit:SAVE_REQUEST_MIB*MiB}));
 await pool.query('CREATE TABLE IF NOT EXISTS studio_documents (key text PRIMARY KEY, value jsonb NOT NULL, revision integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now())');
 const curriculumBootstrap=await ensureBundledCurriculum(pool);
 console.log('Curriculum ready',curriculumBootstrap);
@@ -28,6 +34,8 @@ app.post('/api/curriculum/install',async(req,res)=>{
  res.status(result.installed?201:200).json(result);
 });
 installCatalogue(app,pool);
+installCurriculumSave(app,pool);
+installLessonPackageImport(app,pool,express);
 const allowed=new Set(['curriculum','workspace']);
 app.get('/api/documents/:key',async(req,res)=>{
  if(!allowed.has(req.params.key))return res.sendStatus(404);
@@ -47,6 +55,12 @@ app.put('/api/documents/:key',async(req,res)=>{
  if(key==='workspace'&&(!Array.isArray(value.projects)||value.projects.some(incompleteProject)))return res.sendStatus(400);
  if(key==='curriculum'){if(value.catalogue||value.schemes.some(s=>!s||s.weekCount!==undefined||!Array.isArray(s.weeks)))return res.sendStatus(400);value=approveLibrary(value)}
  const result=revision===0?await pool.query('INSERT INTO studio_documents(key,value) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING revision',[key,JSON.stringify(value)]):await pool.query('UPDATE studio_documents SET value=$2,revision=revision+1,updated_at=now() WHERE key=$1 AND revision=$3 RETURNING revision',[key,JSON.stringify(value),revision]);
+ // Older tabs still retry the full PUT after a timeout. Confirm an exact
+ // duplicate without writing another revision or accepting a stale edit.
+ if(!result.rowCount&&key==='curriculum'){
+  const match=await pool.query("SELECT revision FROM studio_documents WHERE key='curriculum' AND revision=$1 AND value=$2::jsonb",[revision+1,JSON.stringify(value)]);
+  if(match.rowCount)return res.json(match.rows[0]);
+ }
  if(!result.rowCount)return res.status(409).json({error:'Another session changed this document. Export your changes before reloading.'});
  res.json(result.rows[0]);
 });

@@ -1,3 +1,4 @@
+import LessonPackageImport,{type ImportResult} from './LessonPackageImport';
 import {DeferredView} from './DeferredView';
 import {readAcademicLibrary} from './academicStorage';
 import {errorMessage,recheckAccess} from './studioApi';
@@ -20,10 +21,11 @@ const SubjectOverview=lazy(()=>import('./SubjectOverview'));
 import TemplateManager from './TemplateManager';
 import {getClasses,TERMS,type ClassId,type AcademicLibrary,type SchemeOfWork,type AcademicSubject,type Term} from './academic';
 
-type Props={onLoaded:(library:AcademicLibrary)=>void;connection:ReactNode;library:AcademicLibrary;selected:ClassId|null;onSelect:(id:ClassId)=>void;onBack:()=>void;onOpenLegacy:()=>void;legacyCount:number;onLibraryChange:(next:AcademicLibrary)=>void;saved:boolean;saveError:string;onGenerate:(scheme:SchemeOfWork,subject:AcademicSubject)=>void;onOpenScopedEditor:(classId:ClassId,subjectId:string,term:Term)=>void;lastLesson?:{id:string;name:string};onResumeLastLesson:()=>void;legacyProjects:(LegacyProject & ClassExportProject)[];storageReady:boolean;onOpenLesson:(id:string)=>void;onMigrate:(projectId:string,classId:ClassId,subjectId:string,term:Term,sessionId:string)=>Promise<boolean>};
-type Area='classes'|'curriculum'|'settings';
+type Props={importReady:boolean;onLessonImported:(rows:ImportResult[])=>Promise<void>;onLoaded:(library:AcademicLibrary)=>void;connection:ReactNode;library:AcademicLibrary;selected:ClassId|null;onSelect:(id:ClassId)=>void;onBack:()=>void;onOpenLegacy:()=>void;legacyCount:number;onLibraryChange:(next:AcademicLibrary)=>void;saved:boolean;saveError:string;onGenerate:(scheme:SchemeOfWork,subject:AcademicSubject)=>void;onOpenScopedEditor:(classId:ClassId,subjectId:string,term:Term)=>void;lastLesson?:{id:string;name:string};onResumeLastLesson:()=>void;legacyProjects:(LegacyProject & ClassExportProject)[];storageReady:boolean;onOpenLesson:(id:string)=>void;onMigrate:(projectId:string,classId:ClassId,subjectId:string,term:Term,sessionId:string)=>Promise<boolean>};
+type Area='classes'|'curriculum'|'settings'|'lessons-import';
 const groups=['Nursery','Primary','Junior Secondary','Senior Secondary'];
-export default function ClassHome({onLoaded,connection,library,selected,onSelect,onBack,onOpenLegacy,legacyCount,onLibraryChange,saved,saveError,onGenerate,onOpenScopedEditor,lastLesson,onResumeLastLesson,legacyProjects,onMigrate,onOpenLesson,storageReady}:Props){
+export default function ClassHome({importReady,onLessonImported,onLoaded,connection,library,selected,onSelect,onBack,onOpenLegacy,legacyCount,onLibraryChange,saved,saveError,onGenerate,onOpenScopedEditor,lastLesson,onResumeLastLesson,legacyProjects,onMigrate,onOpenLesson,storageReady}:Props){
+ const [importing,setImporting]=useState(false);
  const [management,setManagement]=useState<{retry:()=>void;error?:string}|null>(null);
  const preparing=useRef<AbortController|null>(null);
  useEffect(()=>()=>preparing.current?.abort(),[]);
@@ -60,6 +62,19 @@ export default function ClassHome({onLoaded,connection,library,selected,onSelect
  const viewCurriculum=(classId:string,subject:string)=>{setCurriculumFilter({classId,subject});setArea('curriculum');setTool(null);setOpenedSubject(null);onBack()};
  const enterClass=(id:ClassId)=>{setArea('classes');setOpenedSubject(null);setOverviewSubject(null);onSelect(id)};
  const back=()=>{if(openedSubject){setOpenedSubject(null);return}if(overviewSubject){setOverviewSubject(null);return}onBack()};
+ async function showImports(rows:ImportResult[]){
+  await onLessonImported(rows);
+  const first=rows[0];
+  if(first&&rows.every(r=>r.term===first.term)){
+   setEditorTerm(first.term);
+   preferences.setItem('sowa-selected-term',first.term);
+  }
+  if(first&&rows.every(r=>r.classId===first.classId)&&classes.some(c=>c.id===first.classId)){
+   onSelect(first.classId as ClassId);
+   setView('class');preferences.setItem('sowa-browse-view','class');
+  }
+ }
+
  const classSchemeSummary=(id:string)=>{const rows=library.schemes.filter(s=>s.classId===id&&s.sessionId===session?.id);return {schemes:rows.length,topics:rows.reduce((n,s)=>n+(s.topicCount??s.weeks.reduce((m,w)=>m+w.topics.length,0)),0)}};
  return <div className="academic-home academic-studio">
   <header className="studio-topbar"><div className="studio-logo"><img className="studio-mark-logo" src="/assets/sowa-logo.png" alt="Seat of Wisdom Academy logo"/><div><strong>SOWA Lessons</strong><small>Curriculum &amp; Publishing Studio</small></div></div><div className="studio-topbar-right"><span>{session?.label??'No session'}</span><span className="academic-save-status" role="status">{saveError?'Save error':saved?(storageReady?'Saved to server':'Curriculum connected'):'Saving…'}</span></div></header>
@@ -69,13 +84,14 @@ export default function ClassHome({onLoaded,connection,library,selected,onSelect
     <button onClick={()=>setManagement(null)}>Dismiss</button></>:<p>Loading curriculum tools…</p>}
   </div>}
   <DeferredView label="curriculum tools">
-  <nav className="studio-main-nav" aria-label="Main navigation">
+  <nav className="studio-main-nav" inert={importing||!!preparing.current} aria-label="Main navigation">
    <button type="button" className={area==='classes'?'active':''} onClick={()=>go('classes')}>Classes &amp; Subjects</button>
+   <button type="button" className={area==='lessons-import'?'active':''} onClick={()=>go('lessons-import')}>Import Lesson Notes</button>
    <button type="button" className={area==='curriculum'?'active':''} onClick={()=>manage(()=>go('curriculum'))}>Curriculum Import</button>
    <button type="button" className={area==='settings'?'active':''} onClick={()=>go('settings')}>Settings &amp; Tools</button>
   </nav>
   {area==='classes'&&<div className="class-export-select" role="group" aria-label="Browse lesson notes"><button type="button" aria-pressed={view==='class'} className={view==='class'?'active':''} onClick={()=>switchView('class')}>By class</button><button type="button" aria-pressed={view==='subject'} className={view==='subject'?'active':''} onClick={()=>switchView('subject')}>By subject</button></div>}
-  {area==='settings'?<section className="studio-settings"><div className="academic-intro"><h1>Settings &amp; Tools</h1><p>Manage academic sessions, classes, backups and legacy lesson notes.</p></div><div className="studio-tool-grid">
+  {area==='lessons-import'?<LessonPackageImport ready={importReady} onImported={showImports} onOpen={onOpenLesson} onBusy={setImporting}/>:area==='settings'?<section className="studio-settings"><div className="academic-intro"><h1>Settings &amp; Tools</h1><p>Manage academic sessions, classes, backups and legacy lesson notes.</p></div><div className="studio-tool-grid">
    <button type="button" onClick={()=>manage(()=>setTool('sessions'))}>Academic Sessions<small>Select or create a school year</small></button>
    <button type="button" onClick={()=>manage(()=>setTool('classes'))}>Manage Classes<small>Rename, reorder, add or hide classes</small></button>
    <button type="button" onClick={()=>manage(()=>setTool('backup'))}>Backups &amp; Recovery<small>Protect or restore curriculum</small></button>

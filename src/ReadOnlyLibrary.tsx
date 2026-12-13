@@ -1,3 +1,4 @@
+import {subjectSearchMatches} from '../shared/ss3Subjects.mjs';
 import { DeferredView } from './DeferredView';
 import { lazy, useState } from 'react';
 import { classById, type AcademicLibrary } from './academic';
@@ -29,16 +30,24 @@ export function ReadOnlyLibrary({ canEdit = false }: { canEdit?: boolean }) {
     ),
   );
   const scheme = schemeDetail.data;
-  const matching = projects.filter(
-    (p) =>
-      [p.name, p.className, p.subject, p.term].join(' ').toLowerCase().includes(search.toLowerCase()) || p.id === pid,
-  );
+  function matches(p: ClassExportProject, query: string) {
+    const normal = (text:string) => text.toLowerCase().replace(/\b(j?ss)[ -]*(\d)\b/g, '$1$2');
+    const description=normal([p.name, p.className, p.subject, p.term].join(' '));
+    return normal(query).trim().split(/\s+/).every(part=>description.includes(part)||subjectSearchMatches(p.subject,part));
+  }
+  const matching = projects.filter(p=>matches(p,search));
 
   function switchProject(id: string) {
-    if (lessonState.busy || (lessonState.dirty && !window.confirm('Discard unsaved lesson changes?'))) return;
+    if (lessonState.busy || (lessonState.dirty && !window.confirm('Discard unsaved lesson changes?'))) return false;
     setLessonState({ dirty: false, busy: false });
     setPid(id);
     setWid('');
+    return true;
+  }
+  function filterLessons(query:string) {
+    // A search for a different subject must not leave the previous lesson on screen.
+    if (pid && !projects.some(p=>p.id===pid&&matches(p,query)) && !switchProject('')) return;
+    setSearch(query);
   }
   function switchWeek(id: string) {
     if (lessonState.busy || (lessonState.dirty && !window.confirm('Discard unsaved lesson changes?'))) return;
@@ -104,7 +113,7 @@ export function ReadOnlyLibrary({ canEdit = false }: { canEdit?: boolean }) {
           <div className="staff-pickers">
             <label>
               Find lesson{' '}
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Class, subject or term" />
+              <input value={search} disabled={lessonState.busy} onChange={(e) => filterLessons(e.target.value)} placeholder="Class, subject or term" />
             </label>
             <label>
               Lesson{' '}

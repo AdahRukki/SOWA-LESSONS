@@ -28,10 +28,11 @@ import {checkSchemeCoverage} from './schemeCoverage';
 import {writeAcademicLibrary} from './academicStorage';
 import {addRevision,type Revision} from './revisions';
 import type {Editor} from '@tiptap/react';
-import {readProject,readLesson,readScheme,projectHeader,type WeekReference,type ProjectReference} from './catalogue';
+import {readCurriculumIndex,readWorkspaceIndex,readProject,readLesson,readScheme,projectHeader,type WeekReference,type ProjectReference} from './catalogue';
 import {useDetail,DetailNotice} from './useDetail';
 import {LessonPreview,type Preview} from './LessonPreview';
-import {classExportGroups} from './classExportSelection';
+import {lessonScope} from './lessonScope';
+import type {ImportResult} from './LessonPackageImport';
 const LessonRuntime=React.lazy(()=>import('./LessonRuntime'));
 const PagedEditor=React.lazy(()=>import('./PagedEditor'));
 const ImageLayoutControls=React.lazy(()=>import('./ImageLayoutControls'));
@@ -138,7 +139,7 @@ function App(){
  const selectionRef=useRef({pid:'',wid:''});
  const projectsRef=useRef(projects);
  const academicLibraryRef=useRef(academicLibrary);
- const project=projects.find(p=>p.id===pid)??projects[0];
+ const project=projects.find(p=>p.id===pid)??(editorScope?undefined:projects[0]);
  const week=project?.weeks.find(w=>w.id===wid)??project?.weeks[0];
  const needsLesson=!academicView&&!preview&&project&&(project.weekCount!==undefined||!!week?.deferredWeek);
  const clean=projects===persistedProjects.current;
@@ -152,12 +153,14 @@ function App(){
   setProjects(directory);setWid('');setDeletedWeek(null);
  },[academicView,clean,projects,pid]);
  const selection=useDetail(needsLesson&&clean?JSON.stringify([project.id,project.weekCount!==undefined,wid]):null,async signal=>{
+  if(!project)throw Error('Select a lesson before loading a week.');
   if(project.weekCount!==undefined){
    const next=await readProject<Project>(project.id,signal);
    const requested=wid||preferences.getItem(weekKey(next.id));
    const active=next.weeks.find(w=>w.id===requested)??next.weeks[0];
    return {next,weekId:active?.id??''};
   }
+  if(!week)throw Error('Select a week to continue.');
   const loaded=await readLesson<Week>(project.id,week.id,signal);
   return {next:{...project,weeks:project.weeks.map(w=>w.id===loaded.id?loaded:w)},weekId:loaded.id};
  });
@@ -232,7 +235,7 @@ function App(){
   return()=>clearTimeout(timer);
  },[academicLibrary,academicDirty,academicError]);
  useEffect(()=>{const on=()=>setOnline(navigator.onLine);addEventListener('online',on);addEventListener('offline',on);return()=>{removeEventListener('online',on);removeEventListener('offline',on)}},[]);
- function patch(mut:(p:Project)=>Project){setProjects(xs=>xs.map(p=>p.id===project.id?mut(p):p))}
+ function patch(mut:(p:Project)=>Project){if(!project)return;setProjects(xs=>xs.map(p=>p.id===project.id?mut(p):p))}
  async function selectWeek(id:string){
   if(id===week?.id)return;
   if(!clean&&!await flushProjectSave())return;
@@ -243,20 +246,22 @@ function App(){
   if(!academicLibrary||!storageReady)return;
   const subject=academicLibrary.subjects.find(s=>s.id===subjectId&&s.classId===classId);
   const session=academicLibrary.sessions.find(s=>s.active)??academicLibrary.sessions[0];
-  if(!subject||!session)return;
-  const cls=classById(classId,academicLibrary);
-  const matches=classExportGroups(academicLibrary,projects,classId,cls?.name??classId,session.id,term)
-   .find(g=>g.id===subject.id)?.projects;
-  const existing=projects.find(p=>p.sessionId===session.id&&p.classId===classId&&p.subjectId===subjectId&&p.term===term)
-   ??projects.find(p=>matches?.some(item=>item.id===p.id));
-  let target=existing;
+  if(!subject?.active||!session)return;
+  const scheme=academicLibrary.schemes.find(s=>s.sessionId===session.id&&s.classId===classId&&s.subjectId===subjectId&&s.term===term);
+  const resolve=lessonScope(academicLibrary,classId,classById(classId,academicLibrary)?.name??classId,session.id,term);
+  const matches=projects.filter(p=>resolve(p)?.id===subjectId);
+  const conflict=projects.some(p=>(p.sessionId===session.id&&p.classId===classId&&p.subjectId===subjectId&&p.term===term||
+    scheme&&p.sourceSchemeId===scheme.id)&&!matches.includes(p));
+  if(conflict||matches.length>1){
+   window.alert('Check the saved lessons for '+subject.name+' in the legacy editor. Multiple or conflicting links were found. No new project was created.');
+   return;
+  }
+  let target:Project|undefined=matches[0];
   if(!target){
    if(!create){
-    const scheme=academicLibrary.schemes.find(s=>s.sessionId===session.id&&s.classId===classId&&s.subjectId===subjectId&&s.term===term);
     setSelectedClass(classId);setPreview({subject,term,scheme});return;
    }
-   const scheme=source?.weeks.length?source:undefined;
-   target=scheme?{...documentFromScheme(scheme,subject,academicLibrary),classId,subjectId}: {
+   target=source?.weeks.length?{...documentFromScheme(source,subject,academicLibrary),classId,subjectId}: {
     id:uid(),name:classById(classId,academicLibrary)?.name+' — '+subject.name+' — '+term,className:classById(classId,academicLibrary)?.name??classId,subject:subject.name,term,sessionId:session.id,classId,subjectId,weeks:[{id:uid(),title:'Week 1',content:'<h2>Week 1</h2><p>Start writing this lesson note.</p>'}]
    };
    setProjects(prev=>[...prev,target!]);
@@ -277,14 +282,14 @@ function App(){
  }
  function addProject(){const name=prompt('Project name (e.g., Basic 4 Mathematics)');if(!name?.trim())return;const p:Project={id:uid(),name:name.trim(),className:'Basic 3',subject:'',term:'First Term',weeks:[{id:uid(),title:'New topic',content:'<h2>New topic</h2><p>Start writing here.</p>'}]};setProjects(xs=>[...xs,p]);choose(p)}
  function addWeek(){const w={id:uid(),title:'New topic',content:'<h2>New topic</h2><p>Type your lesson here.</p>'};patch(p=>({...p,weeks:[...p.weeks,w]}));setWid(w.id)}
- function deleteCurrentWeek(){if(!week||project.weeks.length<2||!confirm('Delete this week? You can undo this immediately.'))return;const index=project.weeks.findIndex(w=>w.id===week.id);setDeletedWeek({projectId:project.id,week,index});const next=project.weeks.filter(w=>w.id!==week.id);patch(p=>({...p,weeks:next}));setWid(next[Math.min(index,next.length-1)]?.id??'')}
- function undoDeleteWeek(){if(!deletedWeek||deletedWeek.projectId!==project.id)return;patch(p=>{const weeks=[...p.weeks];weeks.splice(Math.min(deletedWeek.index,weeks.length),0,deletedWeek.week);return {...p,weeks}});setWid(deletedWeek.week.id);setDeletedWeek(null)}
+ function deleteCurrentWeek(){if(!project||!week||project.weeks.length<2||!confirm('Delete this week? You can undo this immediately.'))return;const index=project.weeks.findIndex(w=>w.id===week.id);setDeletedWeek({projectId:project.id,week,index});const next=project.weeks.filter(w=>w.id!==week.id);patch(p=>({...p,weeks:next}));setWid(next[Math.min(index,next.length-1)]?.id??'')}
+ function undoDeleteWeek(){if(!project||!deletedWeek||deletedWeek.projectId!==project.id)return;patch(p=>{const weeks=[...p.weeks];weeks.splice(Math.min(deletedWeek.index,weeks.length),0,deletedWeek.week);return {...p,weeks}});setWid(deletedWeek.week.id);setDeletedWeek(null)}
  function addTopicSection(){if(!editor)return;editor.chain().focus().insertContentAt(editor.state.doc.content.size,'<h2>New topic</h2><p>Write the lesson content for this topic.</p>').run()}
  function renameTopic(pos:number){const node=editor?.state.doc.nodeAt(pos);if(!node)return;setEditingTopic(pos);setTopicTitle(node.textContent)}
  function saveTopicTitle(){if(!editor||editingTopic===null||!topicTitle.trim())return;const node=editor.state.doc.nodeAt(editingTopic);if(node)editor.chain().focus().insertContentAt({from:editingTopic+1,to:editingTopic+node.nodeSize-1},topicTitle.trim()).run();setEditingTopic(null);setTopicTitle('')}
  function removeTopic(pos:number){if(!editor)return;const node=editor.state.doc.nodeAt(pos);if(!node||!confirm('Remove this topic and its lesson content?'))return;const index=headings.findIndex(h=>h.pos===pos);const end=nextBoundary(headings,index,editor.state.doc.content.size);editor.view.dispatch(editor.state.tr.delete(pos,end));editor.commands.focus()}
  function reorderWeeks(fromId:string,toId:string){if(fromId===toId)return;patch(p=>{const weeks=[...p.weeks];const from=weeks.findIndex(w=>w.id===fromId),to=weeks.findIndex(w=>w.id===toId);if(from<0||to<0)return p;const [moved]=weeks.splice(from,1);weeks.splice(to,0,moved);return {...p,weeks}})}
- function moveWeek(delta:number){const i=project.weeks.findIndex(x=>x.id===week?.id),j=i+delta;if(i<0||j<0||j>=project.weeks.length)return;patch(p=>{const weeks=[...p.weeks];[weeks[i],weeks[j]]=[weeks[j],weeks[i]];return {...p,weeks}})}
+ function moveWeek(delta:number){if(!project)return;const i=project.weeks.findIndex(x=>x.id===week?.id),j=i+delta;if(i<0||j<0||j>=project.weeks.length)return;patch(p=>{const weeks=[...p.weeks];[weeks[i],weeks[j]]=[weeks[j],weeks[i]];return {...p,weeks}})}
  async function moveSubject(delta:number){const next=scopedSubjects[scopedSubjectIndex+delta];if(next&&project?.classId&&await flushProjectSave())openScopedEditor(project.classId,next.id,project.term as Term)}
  async function jumpSubject(subjectId:string){if(project?.classId&&subjectId!==project.subjectId&&await flushProjectSave())openScopedEditor(project.classId,subjectId,project.term as Term)}
  function weekStarted(item:Week){if(item.deferredWeek)return item.started;let text=item.content.replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();for(const phrase of ['Develop the explanation using the approved scheme. Add examples appropriate to the class.','Complete this section before teaching.','Add questions based on the objectives.'])text=text.split(phrase).join('');if(item.title)text=text.split(item.title).join('');return text.trim().length>=40}
@@ -328,7 +333,7 @@ function App(){
   return()=>window.removeEventListener('beforeunload',guard);
  },[storageReady,academicDirty]);
  async function backup(){
-  if(!await flushProjectSave())return;
+  if(!project||!await flushProjectSave())return;
   try{
    const full=await readProject<Project>(project.id,undefined,'full');
    const blob=new Blob([JSON.stringify({format:'sowa-lessons-project-v1',project:full},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=project.name.replace(/[^a-z0-9]+/gi,'-')+'.sowa.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
@@ -357,6 +362,21 @@ function App(){
    </div>
   </div>}
  </>;
+ async function refreshImportedLessons(rows:ImportResult[]){
+  const controller=new AbortController();
+  // Refresh each directory together with its write baseline, even if the other read fails.
+  const status=await Promise.allSettled([
+   readCurriculumIndex(controller.signal).then(library=>{
+    academicLibraryRef.current=library;setAcademicLibrary(library);
+   }),
+   readWorkspaceIndex<Project>(controller.signal).then(data=>{
+    persistedProjects.current=data.projects;projectsRef.current=data.projects;setProjects(data.projects);
+   })
+  ]);
+  if(status.some(r=>r.status==='rejected')||rows.some(row=>!projectsRef.current.some(p=>
+   p.id===row.projectId&&p.classId===row.classId&&p.subjectId===row.subjectId&&p.sessionId===row.sessionId&&p.term===row.term
+  )))throw Error('Reload to check the imported lessons.');
+ }
  function openExisting(id:string,scoped:boolean){
   const p=projects.find(x=>x.id===id);
   if(!storageReady||!p)return;
@@ -383,7 +403,8 @@ function App(){
      location.reload();
     }catch(e){setRestoring(false);alert(errorMessage(e))}
    }}/></>;
-  return academicLibrary?<ClassHome onLoaded={setAcademicLibrary} connection={connection} storageReady={storageReady} library={academicLibrary} selected={selectedClass}
+  return academicLibrary?<ClassHome importReady={storageReady&&clean&&saved&&!academicDirty&&academicSaved&&!storageError&&!academicError}
+    onLessonImported={refreshImportedLessons} onLoaded={setAcademicLibrary} connection={connection} storageReady={storageReady} library={academicLibrary} selected={selectedClass}
     onSelect={setSelectedClass} onBack={()=>setSelectedClass(null)}
     onOpenLegacy={()=>{if(storageReady){setEditorScope(false);setAcademicView(false)}}}
     legacyCount={projects.length}

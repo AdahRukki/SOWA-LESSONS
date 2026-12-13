@@ -7,6 +7,7 @@ const seed=JSON.parse(await readFile('dist/curriculum/initial-library.json','utf
 const {outputFiles}=await build({
  stdin:{contents:`
   export * from './src/offlineStorage.ts';
+  export * from './src/catalogue.ts';
   export * from './src/academicStorage.ts';
   export * from './src/studioApi.ts';
  `,resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false,
@@ -29,8 +30,9 @@ test('missing, broken and duplicate curricula cannot set or advance a save revis
  }
  let sent;
  response.mock.mockImplementation(async(url,options)=>{sent=JSON.parse(options.body);return Response.json({revision:8})});
- await api.writeAcademicLibrary(seed);
+ await api.writeAcademicLibrary({...seed,subjects:seed.subjects.map((s,i)=>i?s:{...s,name:'New name'})});
  assert.equal(sent.revision,7);
+ assert.equal(sent.changes.subjects.put.length,1);
 });
 test('cancelling an older read prevents stale response and baseline replacement',async t=>{
  let unlock;
@@ -87,4 +89,54 @@ test('recovery of a failed first lesson uses the revision-zero insert guard',asy
  assert.equal(init.method,'PUT');
  assert.equal(JSON.parse(init.body).revision,0);
  assert.deepEqual(JSON.parse(init.body).value.projects,[p]);
+});
+
+test('a single heading uses one scheme and one safe automatic retry after timeout',async t=>{
+ const old=seed.schemes[0];
+ const index={...seed,schemes:seed.schemes.map(({id,classId,sessionId,subjectId,term,weeks})=>
+  ({id,classId,sessionId,subjectId,term,weekCount:weeks.length,topicCount:0}))};
+ const response=t.mock.method(globalThis,'fetch',async()=>reply(index,20));
+ const library=await api.readCurriculumIndex(new AbortController().signal);
+ const scheme={...old,weeks:old.weeks.map((w,i)=>i?w:{...w,notes:'Edited in the lesson editor'})};
+ const next={...library,schemes:library.schemes.map(s=>s.id===old.id?scheme:s)};
+ const timeouts=[],realTimer=globalThis.setTimeout;
+ t.mock.method(globalThis,'setTimeout',(fn,ms,...args)=>{
+  timeouts.push(ms);
+  return realTimer(fn,ms===60000?2:ms,...args);
+ });
+ const calls=[];
+ response.mock.mockImplementation(async(path,options)=>{
+  calls.push({path,method:options.method,body:options.body});
+  if(calls.length===1)return new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(Error('timeout'))));
+  return Response.json({revision:21});
+ });
+ await api.writeAcademicLibrary(next);
+ assert.deepEqual(timeouts,[60000,60000]);
+ assert.equal(calls.length,2);
+ assert.equal(calls[0].method,'PATCH');
+ assert.deepEqual(calls[0],calls[1]);
+ assert.deepEqual(JSON.parse(calls[0].body),{revision:20,changes:{schemes:{put:[scheme],remove:[]}}});
+ t.diagnostic('Heading save: '+Buffer.byteLength(calls[0].body)+' bytes, full library: '+Buffer.byteLength(JSON.stringify(seed))+' bytes');
+ await api.writeAcademicLibrary(next);
+ assert.equal(calls.length,2);
+});
+
+test('later typing waits for the exact unconfirmed save and conflicts never auto-retry',async t=>{
+ const response=t.mock.method(globalThis,'fetch',async()=>reply(seed,10));
+ const lib=await api.readAcademicLibrary();
+ const edit=name=>({...lib,subjects:lib.subjects.map((s,i)=>i?s:{...s,name})});
+ const data=[];
+ response.mock.mockImplementation(async(_url,options)=>{
+  data.push(JSON.parse(options.body));
+  if(data.length<=2)throw Error('connection lost');
+  if(data.length===3)return Response.json({revision:11});
+  return Response.json({error:'Conflict'},{status:409});
+ });
+ await assert.rejects(api.writeAcademicLibrary(edit('Draft A')),{kind:'network'});
+ await assert.rejects(api.writeAcademicLibrary(edit('Draft B')),{kind:'conflict'});
+ assert.equal(data.length,4);
+ assert.deepEqual(data[0],data[1]);
+ assert.deepEqual(data[1],data[2]);
+ assert.equal(data[3].revision,11);
+ assert.equal(data[3].changes.subjects.put[0].name,'Draft B');
 });
