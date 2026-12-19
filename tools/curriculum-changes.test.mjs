@@ -24,3 +24,12 @@ test('a partial directory cannot replace, drop or reorder any unseen scheme',()=
   assert.throws(()=>curriculumChanges(directory,{...directory,schemes}));
  assert.throws(()=>applyCurriculumChanges(before,{schemes:{put:directory.schemes,remove:[]}}));
 });
+test('subject management from a directory preserves all unseen schemes',()=>{
+ const directory={...before,catalogue:true,schemes:before.schemes.map(s=>({...s,weekCount:1,weeks:[]}))};
+ const edited={...directory,subjects:[{...row('a'),active:false},row('b'),row('c'),row('d')]};
+ const changes=curriculumChanges(directory,edited);
+ const saved=applyCurriculumChanges(before,changes);
+ assert.deepEqual(saved.subjects,edited.subjects);
+ assert.deepEqual(saved.schemes,before.schemes);
+ assert.throws(()=>curriculumChanges(directory,{...directory,subjects:directory.subjects.slice(1)}));
+});
