@@ -34,7 +34,12 @@ export function curriculumChanges(before,after){
   const natural=[...old.keys()].filter(id=>next.has(id)).concat(order.filter(id=>!old.has(id)));
   const reorder=!same(order,natural);
   if(!put.length&&!remove.length&&!reorder)continue;
-  if(after.catalogue)check(name==='schemes'&&!remove.length&&!reorder&&put.every(row=>old.has(row.id)));
+  if(after.catalogue)check(
+   // Subject management needs only the directory. Preserve all unseen schemes
+   // and allow subject additions, renames, ordering and archive changes.
+   (name==='subjects'&&!remove.length&&!reorder)||
+   (name==='schemes'&&!remove.length&&!reorder&&put.every(row=>old.has(row.id)))
+  );
   changes[name]={put,remove,...(reorder?{order}:{})};
  }
  return changes;
