@@ -28,7 +28,7 @@ import {checkSchemeCoverage} from './schemeCoverage';
 import {writeAcademicLibrary} from './academicStorage';
 import {addRevision,type Revision} from './revisions';
 import type {Editor} from '@tiptap/react';
-import {readCurriculumIndex,readWorkspaceIndex,readProject,readLesson,readScheme,projectHeader,type WeekReference,type ProjectReference} from './catalogue';
+import {readCurriculumIndex,readWorkspaceIndex,readProject,cachedLesson,readScheme,projectHeader,type WeekReference,type ProjectReference} from './catalogue';
 import {useDetail,DetailNotice} from './useDetail';
 import {LessonPreview,type Preview} from './LessonPreview';
 import {lessonScope} from './lessonScope';
@@ -161,7 +161,7 @@ function App(){
    return {next,weekId:active?.id??''};
   }
   if(!week)throw Error('Select a week to continue.');
-  const loaded=await readLesson<Week>(project.id,week.id,signal);
+  const loaded=await cachedLesson<Week>(project.id,week.id,week.deferredWeek!,signal);
   return {next:{...project,weeks:project.weeks.map(w=>w.id===loaded.id?loaded:w)},weekId:loaded.id};
  });
  useEffect(()=>{
@@ -173,6 +173,18 @@ function App(){
   persistedProjects.current=hydrated;
   setProjects(hydrated);setWid(weekId);setSaved(true);
  },[selection.data,clean,needsLesson,projects]);
+ // Warm the next week while the current lesson is being read. A failed
+ // prefetch is harmless and the normal navigation request can still retry.
+ useEffect(()=>{
+  if(academicView||preview||!project||!week||!clean||needsLesson)return;
+  const next=project.weeks[project.weeks.findIndex(w=>w.id===week.id)+1];
+  if(!next?.deferredWeek)return;
+  const controller=new AbortController();
+  const timer=setTimeout(()=>{
+   void cachedLesson(project.id,next.id,next.deferredWeek!,controller.signal).catch(()=>undefined);
+  },300);
+  return()=>{clearTimeout(timer);controller.abort()};
+ },[academicView,preview,project?.id,week?.id,clean,needsLesson]);
  const header=academicLibrary?.schemes.find(s=>s.id===project?.sourceSchemeId);
  const schemeDetail=useDetail(!academicView&&!preview&&header?.weekCount!==undefined?header.id:null,
   signal=>readScheme(header!,academicLibrary!,signal));
@@ -238,6 +250,11 @@ function App(){
  function patch(mut:(p:Project)=>Project){if(!project)return;setProjects(xs=>xs.map(p=>p.id===project.id?mut(p):p))}
  async function selectWeek(id:string){
   if(id===week?.id)return;
+  const target=project?.weeks.find(w=>w.id===id);
+  // Start fetching while the current week saves, so network latency overlaps.
+  // Navigation still waits for acknowledgement of any unsaved edits.
+  if(project&&target?.deferredWeek)
+   void cachedLesson<Week>(project.id,target.id,target.deferredWeek).catch(()=>undefined);
   if(!clean&&!await flushProjectSave())return;
   setWid(id);
  }
