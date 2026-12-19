@@ -111,6 +111,42 @@ export function readLesson<T extends { id: string; title: string; content: strin
     return w;
   });
 }
+
+// Cache only against the directory's content digest. Edited local weeks are
+// never replaced by a prefetched response.
+const lessonCache = new Map<string, { id:string; title:string; content:string }>();
+const lessonRequests = new Map<string, Promise<{ id:string; title:string; content:string }>>();
+function waitForLesson<T>(request:Promise<T>,signal?:AbortSignal):Promise<T>{
+  if(!signal)return request;
+  signal.throwIfAborted();
+  return new Promise((resolve,reject)=>{
+    const abort=()=>reject(signal.reason);
+    signal.addEventListener('abort',abort,{once:true});
+    request.then(resolve,reject).finally(()=>signal.removeEventListener('abort',abort));
+  });
+}
+export function cachedLesson<T extends { id:string; title:string; content:string }>(
+  projectId:string, weekId:string, digest:string, signal?:AbortSignal,
+):Promise<T> {
+  const key=JSON.stringify([projectId,weekId,digest]);
+  const cached=lessonCache.get(key);
+  if(cached){
+    signal?.throwIfAborted();
+    lessonCache.delete(key);lessonCache.set(key,cached);
+    return Promise.resolve(cached as T);
+  }
+  let request=lessonRequests.get(key);
+  if(!request){
+    request=readLesson<T>(projectId,weekId).then(lesson=>{
+      lessonCache.set(key,lesson);
+      while(lessonCache.size>8||[...lessonCache.values()].reduce((n,w)=>n+w.content.length,0)>12000000)
+        lessonCache.delete(lessonCache.keys().next().value!);
+      return lesson;
+    }).finally(()=>lessonRequests.delete(key));
+    lessonRequests.set(key,request);
+  }
+  return waitForLesson(request as Promise<T>,signal);
+}
 export function projectHeader<T extends ClassExportProject>(p: T) {
   const { id, name, className, subject, term, sessionId, classId, subjectId, sourceSchemeId } = p;
   return {
