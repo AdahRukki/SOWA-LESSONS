@@ -44,10 +44,16 @@
 /* Lesson headings have school-wide defaults; an explicit inline text-align
    from the clipboard or toolbar takes precedence. Scope excludes page titles. */
 .sheet-flow .tiptap :is(h1,h2,h3):not([data-lesson-heading="section"]),
-.sheet-flow :is(.tiptap,.sheet-content) [data-lesson-heading="major"] {
+.sheet-flow :is(.tiptap,.sheet-content,.lesson-body) [data-lesson-heading="major"],
+.adaptive-editor .ProseMirror :is(h1,h2,h3):not([data-lesson-heading="section"]),
+.ProseMirror.lesson-body :is(h1,h2,h3):not([data-lesson-heading="section"]) {
   text-align:center;font-weight:700;text-decoration:underline;text-transform:uppercase;
 }
-.sheet-flow :is(.tiptap,.sheet-content) [data-lesson-heading="section"] {
+.sheet-flow :is(.tiptap,.sheet-content,.lesson-body) [data-lesson-heading="section"],
+.adaptive-editor .ProseMirror [data-lesson-heading="section"],
+.ProseMirror.lesson-body [data-lesson-heading="section"] {
   text-align:left;font-weight:700;text-decoration:underline;text-transform:uppercase;
 }
-.sheet-flow .tiptap h4:not([data-lesson-heading="section"]) {text-align:left;font-weight:700}
+.sheet-flow .tiptap h4:not([data-lesson-heading="section"]),
+.adaptive-editor .ProseMirror h4:not([data-lesson-heading="section"]),
+.ProseMirror.lesson-body h4:not([data-lesson-heading="section"]) {text-align:left;font-weight:700}
