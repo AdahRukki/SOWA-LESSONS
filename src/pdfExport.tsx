@@ -4,14 +4,15 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import type {ClassExportDocument} from './docxExport';
 import {GuidePrint,type PageSettings,type PrintableWeek} from './DocumentSettings';
 import {countColumns,lessonContext,lessonHeading,paperGeometry,paperVariables,type LessonDocument} from './paperLayout';
+import {formatLessonHTML} from './lessonHeadingFormat.mjs';
 import {drawColumns} from './pdfPage';
 import './lessonPaper.css';
 
 type Section={title:string;context:string;body:string;inContents?:boolean};
 type Progress=(text:string)=>void;
 const tags=['a','b','blockquote','br','code','col','colgroup','del','div','em','figcaption','figure','h1','h2','h3','h4','h5','hr','i','img','li','mark','ol','p','pre','s','section','small','span','strong','sub','sup','table','tbody','td','th','thead','tr','u','ul'];
-const attributes=['href','src','alt','style','colspan','rowspan','start','data-page-break','data-width','data-alignment'];
-const allowedStyles=/^(font-(family|size|weight|style)|text-(align|decoration)|line-height|color|background-color|border(-((top|right|bottom|left)(-(style|color|width))?|style|color|width))?|vertical-align|margin-(left|right)|width|height|display|break-(before|after)|page-break-(before|after))$/;
+const attributes=['href','src','alt','style','align','colspan','rowspan','start','data-page-break','data-lesson-heading','data-width','data-alignment'];
+const allowedStyles=/^(font-(family|size|weight|style)|text-(align|decoration|decoration-line)|line-height|color|background-color|border(-((top|right|bottom|left)(-(style|color|width))?|style|color|width))?|vertical-align|margin-(left|right)|width|height|display|break-(before|after)|page-break-(before|after))$/;
 function content(html:string){
   const fragment=DOMPurify.sanitize(html,{RETURN_DOM_FRAGMENT:true,ALLOWED_TAGS:tags,ALLOWED_ATTR:attributes});
   if(!fragment)throw Error('This lesson could not be prepared for PDF.');
@@ -24,7 +25,7 @@ function content(html:string){
   return fragment;
 }
 function weekSection(project:LessonDocument,w:PrintableWeek,index:number):Section{
-  return {title:lessonHeading(w,w.weekNumber??index+1),context:lessonContext(project),body:w.content,inContents:true};
+  return {title:lessonHeading(w,w.weekNumber??index+1),context:lessonContext(project),body:formatLessonHTML(w.content,'export'),inContents:true};
 }
 function subjectSections(project:LessonDocument,settings:PageSettings,schemes:boolean){
   const sections:Section[]=[],context=lessonContext(project);

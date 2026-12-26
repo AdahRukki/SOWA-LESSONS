@@ -1,3 +1,5 @@
+import {formatLessonHTML} from './lessonHeadingFormat.mjs';
+import DOMPurify from 'dompurify';
 import {prepareWeeks} from './catalogue';
 import type {ClassExportProject} from './classExportSelection';
 import {flushSync} from 'react-dom';
@@ -7,6 +9,7 @@ import type {LessonPlan} from './TeacherGuide';
 
 import {inspectProject} from './exportPreflight';
 import type {CoverageReport} from './schemeCoverage';
+const printableLessonHTML=(html:string)=>DOMPurify.sanitize(formatLessonHTML(html,'export'));
 export type PageSettings={paper:'A4'|'A5'|'Letter'|'Legal';orientation:'portrait'|'landscape';fontFamily:string;fontSize:number;lineSpacing:number;marginMm:number;showGuide:boolean;showTOC:boolean};
 export const DEFAULT_SETTINGS:PageSettings={paper:'A4',orientation:'portrait',fontFamily:'Georgia',fontSize:12,lineSpacing:1.4,marginMm:18,showGuide:true,showTOC:true};
 export type PrintableWeek={deferredWeek?:string;id:string;title:string;content:string;plan?:LessonPlan;weekNumber?:number};
@@ -69,7 +72,7 @@ export function DocumentSettings({settings,onChange,project,coverage,currentWeek
  {coverageWarning&&<p role="status" className="export-message">{coverageWarning}</p>}
  <div className="export-scope"><label>Export scope<select value={exportScope} onChange={e=>setExportScope(e.target.value as typeof exportScope)}><option value="all">Whole subject and term</option><option value="current">Current week only</option><option value="selected">Choose weeks</option></select></label>{exportScope==='selected'&&<div className="export-week-list">{project.weeks.map((w,i)=><label key={w.id}><input type="checkbox" checked={selectedWeekIds.includes(w.id)} onChange={e=>setSelectedWeekIds(ids=>e.target.checked?[...ids,w.id]:ids.filter(id=>id!==w.id))}/>Week {i+1}: {w.title}</label>)}</div>}</div>
  <DetailNotice label="selected weeks" request={preview}/>
- {ready&&showPreview&&<div className="toc-preview"><strong>Preview · {exportProject.weeks.length} week(s)</strong>{exportProject.weeks.map((w,i)=><article className="export-week-preview" key={w.id}><b>Week {w.weekNumber}: {w.title}</b><div dangerouslySetInnerHTML={{__html:w.content}}/></article>)}<small>Preview shows lesson content and week selection. Final page breaks can vary between Word and browser PDF.</small></div>}
+ {ready&&showPreview&&<div className="toc-preview"><strong>Preview · {exportProject.weeks.length} week(s)</strong>{exportProject.weeks.map((w,i)=><article className="export-week-preview" key={w.id}><b>Week {w.weekNumber}: {w.title}</b><div dangerouslySetInnerHTML={{__html:printableLessonHTML(w.content)}}/></article>)}<small>Preview shows lesson content and week selection. Final page breaks can vary between Word and browser PDF.</small></div>}
  <button type="button" className="preflight-button" onClick={()=>setShowChecks(v=>!v)}>{showChecks?'Hide':'Run'} export checks{ready?' ('+issues.length+')':''}</button>{ready&&showChecks&&<div className="preflight-results">{issues.length===0?<p>No export issues detected by basic checks. Inspect the finished Word/PDF manually.</p>:issues.map((issue,i)=><p key={i}><strong>{issue.severity.toUpperCase()}{issue.week?' · Week '+issue.week:''}</strong> — {issue.message}</p>)}</div>}<div className="export-actions"><button className="print-action" type="button" onClick={()=>void exportFile('pdf')} disabled={exporting}>{exporting?'Preparing…':'Download PDF'}</button><button type="button" onClick={()=>void exportFile('word')} disabled={exporting}>{exporting?"Creating Word file…":"Download Word (.docx)"}</button><button className="print-action" type="button" disabled={exporting} onClick={()=>void exportFile('print')}>Print</button></div>{exportMessage&&<p role="status" className="export-message">{exportMessage}</p>}
  <p className="print-disclaimer">Export the current week, selected weeks, or the whole subject and term.  Word export preserves editable text, headings and tables. For Word contents page numbers, update the table of contents in Microsoft Word.</p>
  </section>
@@ -84,6 +87,6 @@ export function PrintableDocument({settings,project,printWeekIds}:Omit<Props,'on
  <header className="print-cover"><img className="print-logo" src="/assets/sowa-logo.png" alt="Seat of Wisdom Academy logo"/><h1>SEAT OF WISDOM ACADEMY</h1><h2>{project.subject||project.name}</h2><p>{project.className} — {project.term}</p><p>Lesson Notes and Teacher's Guide</p></header>
  {project.schemeSnapshot?.some(r=>printableNumbers.has(r.week))?<section className="print-scheme"><div className="print-section-title"><img src="/assets/sowa-logo.png" alt=""/><h2>Scheme of Work — {project.term}</h2></div><table><thead><tr><th>Week</th><th>Topic</th><th>Content</th></tr></thead><tbody>{project.schemeSnapshot.filter(r=>printableNumbers.has(r.week)).map((r,i)=><tr key={i}><td>{r.week}</td><td>{r.topic}</td><td>{r.content}</td></tr>)}</tbody></table></section>:null}
  {settings.showTOC&&<section className="print-toc"><div className="print-section-title"><img src="/assets/sowa-logo.png" alt=""/><h2>Table of Contents</h2></div>{printableWeeks.map(w=><p key={w.id}>Week {project.weeks.findIndex(x=>x.id===w.id)+1} — {w.title}</p>)}</section>}
- {printableWeeks.map(week=><article className="print-week" key={week.id}><header className="print-running"><img src="/assets/sowa-logo.png" alt=""/>SEAT OF WISDOM ACADEMY · {project.className} · {project.term}</header><h1>Week {project.weeks.findIndex(x=>x.id===week.id)+1}: {week.title}</h1>{settings.showGuide&&<GuidePrint plan={week.plan}/>}<h2>Part B — Detailed Lesson Content</h2><div className="print-lesson-body" dangerouslySetInnerHTML={{__html:week.content}}/></article>)}
+ {printableWeeks.map(week=><article className="print-week" key={week.id}><header className="print-running"><img src="/assets/sowa-logo.png" alt=""/>SEAT OF WISDOM ACADEMY · {project.className} · {project.term}</header><h1>Week {project.weeks.findIndex(x=>x.id===week.id)+1}: {week.title}</h1>{settings.showGuide&&<GuidePrint plan={week.plan}/>}<h2>Part B — Detailed Lesson Content</h2><div className="print-lesson-body" dangerouslySetInnerHTML={{__html:printableLessonHTML(week.content)}}/></article>)}
  </div></>
 }

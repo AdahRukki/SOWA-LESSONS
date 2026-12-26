@@ -1,4 +1,5 @@
 import {ExternalHyperlink,Document,Packer,Paragraph,TextRun,HeadingLevel,Table,TableRow,TableCell,WidthType,TableOfContents,AlignmentType,Header,Footer,PageNumber,ImageRun,BorderStyle,VerticalAlign} from 'docx';
+import {formatLessonHTML} from './lessonHeadingFormat.mjs';
 import type {PageSettings,PrintableWeek} from './DocumentSettings';
 import type {SubjectExportGroup} from './classExportSelection';
 type ExportProject={name:string;className:string;subject:string;term:string;weeks:PrintableWeek[];schemeSnapshot?:{week:number;topic:string;content:string}[]};
@@ -55,7 +56,7 @@ function wordCell(cell:HTMLElement){
  return new TableCell({children:paragraphs.length?paragraphs:[new Paragraph({children:inline(cell),...paragraphStyle(cell)})],columnSpan:Math.max(1,Number(cell.getAttribute('colspan'))||1),rowSpan:Math.max(1,Number(cell.getAttribute('rowspan'))||1),verticalAlign,shading:fill?{fill}:undefined,borders:{top:border,bottom:border,left:border,right:border}});
 }
 function htmlBlocks(html:string,weekNumber:number,headingOffset=0):Array<Paragraph|Table>{
- const root=new DOMParser().parseFromString('<div>'+html+'</div>','text/html').body.firstElementChild;if(!root)return [];
+ const root=new DOMParser().parseFromString('<div>'+formatLessonHTML(html,'export')+'</div>','text/html').body.firstElementChild;if(!root)return [];
  const out:Array<Paragraph|Table>=[];let figureNumber=0;
  function visit(element:HTMLElement,depth=0){
   const tag=element.tagName.toLowerCase();

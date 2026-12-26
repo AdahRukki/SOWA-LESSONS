@@ -821,3 +821,35 @@ test('searching SS3 CRS clears the previous lesson, including its week selector'
  assert.equal(await editor(page).innerText(),'Faith and works');
  assert.equal(writes.length,0);
 });
+
+test('ChatGPT lesson paste retains heading hierarchy, school defaults, manual alignment and saved HTML on reopen',async t=>{
+ const {page,start,responder,writes}=await setup(t,'editor');
+ responder.documents.workspace=structuredClone(workspace);
+ await start();await staffOpen(page);
+ await editor(page).click();await page.keyboard.press('Control+a');
+ await editor(page).evaluate(el=>{
+  const data=new DataTransfer();
+  data.setData('text/html','<h2>Exploring other parts of the surroundings: water</h2><h3>Objectives</h3><ol><li>Define water as a liquid we drink.</li><li>List three sources of water.</li></ol><h3>Content</h3><p>Water is a clear, colourless liquid.</p><h3 style="text-align:right">Evaluation</h3><p><span style="text-decoration-line: underline">What is water?</span></p><h3>Assignment</h3><p>List four uses of water.</p>');
+  el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+ });
+ const headings=editor(page).locator('h2,h3');
+ assert.equal(await headings.count(),5);
+ const computed=await headings.evaluateAll(els=>els.map(el=>{const css=getComputedStyle(el);return [el.tagName,css.textAlign,css.fontWeight,css.textDecorationLine,css.textTransform]}));
+ assert.deepEqual(computed,[
+  ['H2','center','700','underline','uppercase'],['H3','left','700','underline','uppercase'],
+  ['H3','center','700','underline','uppercase'],['H3','right','700','underline','uppercase'],['H3','left','700','underline','uppercase']
+ ]);
+ assert.equal(await editor(page).locator('ol li p').first().evaluate(el=>getComputedStyle(el).textAlign),'left');
+ assert.equal(await editor(page).locator('u').filter({hasText:'What is water?'}).count(),1);
+ await headings.first().click();await page.keyboard.press('Control+Shift+l');
+ assert.equal(await headings.first().evaluate(el=>getComputedStyle(el).textAlign),'left');
+ await button(page,'Save lesson').click();await waitForText(page,'Lesson saved.');
+ const saved=writes.at(-1).body.content;
+ assert.match(saved,/<h2[^>]*text-align:\s*left/);
+ assert.match(saved,/<h3[^>]*text-align:\s*right/);
+ responder.documents.workspace.projects[0].weeks[0].content=saved;
+ await page.reload();await staffOpen(page);
+ await editor(page).locator('h2').waitFor();
+ assert.equal(await editor(page).locator('h2').evaluate(el=>getComputedStyle(el).textAlign),'left');
+ assert.equal(await editor(page).locator('h3').filter({hasText:'Content'}).evaluate(el=>getComputedStyle(el).textAlign),'center');
+});

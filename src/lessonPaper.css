@@ -40,3 +40,14 @@
 .sheet-flow [data-page-break]::after,.sheet-flow .lesson-body .manual-page-break::after {content:none}
 
 .paper-viewport img.unavailable-figure{min-height:3rem;min-width:9rem;padding:.6rem;border:1px dashed #8795a3;background:#f3f6fa;color:#455567}
+
+/* Lesson headings have school-wide defaults; an explicit inline text-align
+   from the clipboard or toolbar takes precedence. Scope excludes page titles. */
+.sheet-flow .tiptap :is(h1,h2,h3):not([data-lesson-heading="section"]),
+.sheet-flow :is(.tiptap,.sheet-content) [data-lesson-heading="major"] {
+  text-align:center;font-weight:700;text-decoration:underline;text-transform:uppercase;
+}
+.sheet-flow :is(.tiptap,.sheet-content) [data-lesson-heading="section"] {
+  text-align:left;font-weight:700;text-decoration:underline;text-transform:uppercase;
+}
+.sheet-flow .tiptap h4:not([data-lesson-heading="section"]) {text-align:left;font-weight:700}
