@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {inflateRawSync} from 'node:zlib';
 import {isDeepStrictEqual} from 'node:util';
-import {PACKAGE_BYTES as MAX,checkImportSize,MiB} from './importLimits.mjs';
+import {PACKAGE_BYTES as MAX,checkServerImportSize,MiB} from './importLimits.mjs';
 import {ss3Subject} from '../shared/ss3Subjects.mjs';
 import {loadSs3Package} from './ss3Package.mjs';
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status})};
@@ -221,7 +221,7 @@ export async function importLessonBatch(pool,batch,{apply=false,fillMissing=fals
    const previous=rows.find(r=>r.key===key);
    const next=JSON.stringify(result[key]);
    const size=Buffer.byteLength(next);
-   checkImportSize(key,size);
+   checkServerImportSize(key,size);
    sizes[key]=Number((size/MiB).toFixed(3));
    if(!isDeepStrictEqual(previous?.value,result[key]))changes.push({key,previous,next});
   }

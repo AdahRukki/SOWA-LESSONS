@@ -14,3 +14,11 @@ export function checkImportSize(key, bytes, cap = DOCUMENT_BYTES) {
     ), {status: 409});
   }
 }
+
+// Large existing workspaces are loaded through catalogue/project endpoints and
+// saved with small patches. Only the authenticated server-side package import
+// gets the larger stored-workspace budget; HTTP body limits remain unchanged.
+export const WORKSPACE_IMPORT_BYTES = 80 * MiB;
+export function checkServerImportSize(key, bytes) {
+  checkImportSize(key, bytes, key === 'workspace' ? WORKSPACE_IMPORT_BYTES : DOCUMENT_BYTES);
+}
