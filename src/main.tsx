@@ -1,6 +1,7 @@
 import {DeferredView} from './DeferredView';
 import {preferences} from './preferences';
 import {AuthGate} from './AuthGate';
+import PhysicsQuestions from './PhysicsQuestions';
 import {StudioSkeleton} from './StudioSkeleton';
 import React,{useEffect,useRef,useState,useMemo} from 'react';
 import {createRoot} from 'react-dom/client';
@@ -435,7 +436,7 @@ function App(){
      <header className="studio-topbar"><div className="studio-logo"><img className="studio-mark-logo" src="/assets/sowa-logo.png" alt="School logo"/>
       <div><strong>SOWA Lessons</strong><small>Curriculum &amp; Publishing Studio</small></div>
      </div></header>
-     <div className="academic-intro"><h1>{storageReady?'Lesson notes':'Academic workspace'}</h1>
+     <div className="academic-intro"><a href="/studio/questions">Physics Questions</a><h1>{storageReady?'Lesson notes':'Academic workspace'}</h1>
       {storageReady?<p>Choose a saved lesson to keep working while the curriculum is unavailable.</p>:
        <p>Keep this tab open. Retry the failed sections when your connection returns.</p>}
      </div>
@@ -490,4 +491,4 @@ function Landing(){
  <section id="features" className="sl-wrap sl-features"><h2>Tools for educational content</h2><div className="sl-grid">{[{title:'Academic library',body:'Organise classes, subjects, terms and schemes of work.',Icon:BookOpen},{title:'Lesson note studio',body:'Write structured weekly notes and integrated teacher guides.',Icon:Plus},{title:'Templates & illustrations',body:'Use reusable layouts and manage educational images.',Icon:ImagePlus},{title:'Publishing & export',body:'Prepare documents for printing and editable Word export.',Icon:Download}].map(({title,body,Icon})=><article className="sl-feature" key={title}><Icon size={28}/><h3>{title}</h3><p>{body}</p></article>)}</div></section>
  <footer className="sl-footer"><div className="sl-wrap"><strong>Seat of Wisdom Academy, Asaba</strong><span>WISDOM &amp; FEAR OF GOD</span></div></footer></div>
 }
-createRoot(document.getElementById('root')!).render(<React.StrictMode>{window.location.pathname==='/'?<Landing/>:<AuthGate><App/></AuthGate>}</React.StrictMode>);
+createRoot(document.getElementById('root')!).render(<React.StrictMode>{window.location.pathname==='/'?<Landing/>:<AuthGate>{window.location.pathname==='/studio/questions'?<PhysicsQuestions/>:<App/>}</AuthGate>}</React.StrictMode>);
