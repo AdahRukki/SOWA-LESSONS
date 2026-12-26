@@ -1,4 +1,5 @@
 import express from 'express';
+import {installPhysicsBank} from './physicsBank.mjs';
 import {installCurriculumSave} from './curriculumSave.mjs';
 import {SAVE_REQUEST_MIB,MiB} from './importLimits.mjs';
 import {installLessonPackageImport} from './lessonPackageImport.mjs';
@@ -33,6 +34,7 @@ app.post('/api/curriculum/install',async(req,res)=>{
  const result=await ensureBundledCurriculum(pool);
  res.status(result.installed?201:200).json(result);
 });
+installPhysicsBank(app);
 installCatalogue(app,pool);
 installCurriculumSave(app,pool);
 installLessonPackageImport(app,pool,express);
