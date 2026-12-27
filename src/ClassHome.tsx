@@ -86,6 +86,7 @@ export default function ClassHome({importReady,onLessonImported,onLoaded,connect
   <DeferredView label="curriculum tools">
   <nav className="studio-main-nav" inert={importing||!!preparing.current} aria-label="Main navigation">
    <button type="button" className={area==='classes'?'active':''} onClick={()=>go('classes')}>Classes &amp; Subjects</button>
+   <button type="button" onClick={()=>window.location.assign("/studio/questions")}>Physics Questions</button>
    <button type="button" className={area==='lessons-import'?'active':''} onClick={()=>go('lessons-import')}>Import Lesson Notes</button>
    <button type="button" className={area==='curriculum'?'active':''} onClick={()=>manage(()=>go('curriculum'))}>Curriculum Import</button>
    <button type="button" className={area==='settings'?'active':''} onClick={()=>go('settings')}>Settings &amp; Tools</button>
