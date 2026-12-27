@@ -34,7 +34,7 @@ app.post('/api/curriculum/install',async(req,res)=>{
  const result=await ensureBundledCurriculum(pool);
  res.status(result.installed?201:200).json(result);
 });
-installPhysicsBank(app);
+installPhysicsBank(app,pool,express);
 installCatalogue(app,pool);
 installCurriculumSave(app,pool);
 installLessonPackageImport(app,pool,express);
