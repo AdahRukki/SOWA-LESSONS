@@ -1,0 +1,47 @@
+.pq{max-width:1040px;margin:auto;padding:28px 22px 60px;color:#17334d;line-height:1.5;overflow-wrap:anywhere}
+.pq a,.pq button,.pq-actions,.pq-row{display:inline-flex;align-items:center;gap:8px}
+.pq a,.pq summary{color:#07599e;font-weight:600;cursor:pointer}
+.pq a{text-decoration:none}
+.pq a:hover{text-decoration:underline}
+.pq button{font-weight:600;min-height:42px;padding:9px 14px;border:1px solid #c7d5df;border-radius:8px;background:white;color:#114e80;cursor:pointer}
+.pq button:disabled{cursor:default;opacity:.5}
+.pq button:hover:not(:disabled),.pq button[aria-pressed=true]{background:#eaf4ff;border-color:#82b6df}
+.pq button.pq-primary{background:#07599e;color:white;border-color:#07599e}
+.pq button.pq-primary:hover:not(:disabled){background:#05457a}
+.pq-row,.pq-actions{display:flex;flex-wrap:wrap;margin:18px 0}
+.pq-row{justify-content:space-between}
+.pq h1,.pq h2{margin:0;line-height:1.2;letter-spacing:-.025em}
+.pq h1{font-size:clamp(25px,4vw,32px)}
+.pq h2{font-size:22px;margin:16px 0}
+.pq-box,.pq-list{background:white;border:1px solid #d7e1e9;border-radius:12px}
+.pq-box{padding:22px}
+.pq-filters{display:grid;grid-template-columns:2fr 1fr 1fr 1.5fr;gap:12px}
+.pq label{display:grid;font-size:14px;font-weight:600;gap:6px;min-width:0}
+.pq select,.pq input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;font-size:16px;color:#163249;padding:8px 9px;border:1px solid #bccbd7;border-radius:7px;background:white;font-weight:400}
+.pq small{color:#50667b;font-size:13px}
+.pq-list button{width:100%;justify-content:space-between;border:none;border-radius:0;text-align:left;padding:15px 18px;font-weight:500;line-height:1.5;color:#17334d}
+.pq-list{overflow:hidden}
+.pq-list:empty{display:none}
+.pq-list button+button{border-top:1px solid #dee6ed}
+.pq-list small{display:block;margin-bottom:4px}
+.pq svg{flex:none;vertical-align:middle}
+.pq-import>.pq-row{margin:0}
+.pq-import label{margin:18px 0}
+.pq-import details{padding:10px 0;border-top:1px solid #dce6ee}
+.pq-import details p{font-size:14px}
+.pq-result{max-height:48vh;overflow:auto;border:1px solid #c7d5df;padding:16px;border-radius:8px}
+.pq-result strong{display:block;margin-bottom:8px}
+.pq [role=alert],.pq-warning,.pq-success{padding:12px;border-radius:6px}
+.pq [role=alert],.pq-warning{color:#812814;background:#fff1e8}
+.pq-success{color:#12563e;background:#def5ea}
+.pq-text{white-space:pre-wrap;margin:12px 0;font-size:17px;line-height:1.65}
+.pq-text img{display:block;max-width:100%;max-height:500px;margin:12px 0}
+.pq-parts>div{margin:10px 0}
+.pq-parts .pq-parts{margin-left:15px}
+@media(max-width:720px){
+ .pq{padding:16px 12px 40px}.pq-box{padding:14px}
+ .pq-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pq-filters label:first-child,.pq-filters label:last-child{grid-column:1/-1}
+ .pq-list button{padding:12px}.pq button{font-size:14px;min-height:44px}
+ .pq input[type=file]{font-size:14px}
+}
