@@ -31,7 +31,7 @@ async function request<T>(path:string,options:RequestInit):Promise<T>{
   const result=await r.json().catch(()=>null);
   if(r.status===413)throw Error('Choose a smaller file. The limit is 4 MiB.');
   if(r.status===401||r.status===403)throw Error('Sign in again with the appropriate Studio account.');
-  if(!r.ok||!result)throw Error(result?.error??'Could not load the Physics bank. Please try again.');
+  if(!r.ok||!result)throw Error(result?.error??'Could not load the question bank. Please try again.');
   return result;
 }
 function Parts({parts}:{parts:Part[]}){
@@ -146,6 +146,11 @@ export default function PhysicsQuestions(){
   const [receipt,setReceipt]=useState<Receipt|null>(null);
   const [refresh,setRefresh]=useState(0);
   useEffect(()=>{
+    const previousTitle=document.title;
+    document.title='Question Bank | SOWA Lessons';
+    return ()=>{document.title=previousTitle};
+  },[]);
+  useEffect(()=>{
     const c=new AbortController();
     request<Meta>('meta',{signal:c.signal}).then(setMeta).catch(e=>{if(!c.signal.aborted)setError(e.message)});
     return ()=>c.abort();
@@ -177,7 +182,8 @@ export default function PhysicsQuestions(){
   }
   return <main className="pq">
     <a href="/studio"><ArrowLeft size={16}/>Lesson workspace</a>
-    <div className="pq-row"><h1>Physics Questions</h1>
+    <div className="pq-row">
+      <div><h1>Question Bank</h1><small>Subject · Physics</small></div>
       {meta?.canImport&&!selected&&!upload&&<button className="pq-primary" onClick={()=>{setReceipt(null);setUpload(true)}}><FileUp size={17}/>Import questions</button>}
     </div>
     {error&&<div role="alert">{error} <button onClick={()=>{setError('');setRefresh(v=>v+1)}}>Retry</button></div>}
