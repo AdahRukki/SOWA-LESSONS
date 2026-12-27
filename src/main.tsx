@@ -436,7 +436,7 @@ function App(){
      <header className="studio-topbar"><div className="studio-logo"><img className="studio-mark-logo" src="/assets/sowa-logo.png" alt="School logo"/>
       <div><strong>SOWA Lessons</strong><small>Curriculum &amp; Publishing Studio</small></div>
      </div></header>
-     <div className="academic-intro"><a href="/studio/questions">Physics Questions</a><h1>{storageReady?'Lesson notes':'Academic workspace'}</h1>
+     <div className="academic-intro"><a href="/studio/questions">Question Bank</a><h1>{storageReady?'Lesson notes':'Academic workspace'}</h1>
       {storageReady?<p>Choose a saved lesson to keep working while the curriculum is unavailable.</p>:
        <p>Keep this tab open. Retry the failed sections when your connection returns.</p>}
      </div>
