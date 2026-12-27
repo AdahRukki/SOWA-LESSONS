@@ -1,0 +1,34 @@
+{
+  "subject": "Physics",
+  "topics": [
+    { "id": "solar-energy", "name": "Solar Energy" }
+  ],
+  "questions": [
+    {
+      "topic_id": "solar-energy",
+      "type": "objective",
+      "content_origin": "practice",
+      "question_number": 1,
+      "question": "Which device converts sunlight directly into electrical energy?",
+      "options": [
+        { "label": "A", "text": "A transformer" },
+        { "label": "B", "text": "A photovoltaic cell" },
+        { "label": "C", "text": "A loudspeaker" },
+        { "label": "D", "text": "An electric motor" }
+      ],
+      "diagram": null
+    },
+    {
+      "topic_id": "solar-energy",
+      "type": "theory",
+      "content_origin": "practice",
+      "question_number": 2,
+      "question": "A solar panel supplies a steady current of 2.5 A at 12 V for four hours.",
+      "marks_total": 5,
+      "parts": [
+        { "label": "a", "question": "Calculate the electrical power delivered by the panel.", "marks": 2 },
+        { "label": "b", "question": "Determine the energy delivered in watt-hours and state one reason the output may fall during the day.", "marks": 3 }
+      ]
+    }
+  ]
+}
