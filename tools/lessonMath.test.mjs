@@ -89,3 +89,38 @@ test('only fraction digits grow, their baselines stay separated, and nested frac
   assert.ok(marks.find(x=>x.value==='1').size<marks.find(x=>x.value==='3').size);
  }finally{if(prior===undefined)delete globalThis.document;else globalThis.document=prior}
 });
+
+test('binary column calculation preserves phantom alignment and horizontal answer rule',async()=>{
+ const tex=raw`\begin{array}{r}
+101_2\\
++\phantom{0}10_2\\
+\hline
+111_2
+\end{array}`;
+ const parsed=parseMath(tex).items[0];
+ assert.equal(parsed.kind,'array');assert.equal(parsed.rows.length,3);
+ assert.deepEqual(parsed.rules,[2]);
+ assert.equal(parsed.rows[1][0].items[1].kind,'phantom');
+ assert.equal(splitMath(sourceText(tex,true))[0].tex,tex);
+ const {mathImage}=await import('../src/lessonMath.mjs');
+ const marks=[];let from;
+ const ctx={font:'',measureText(value){return {width:value.length*parseFloat(this.font)*.5}},fillText(value,x,y){marks.push({value,x,y})},scale(){},beginPath(){},moveTo(x,y){from={x,y}},lineTo(x,y){marks.push({from,to:{x,y}})},stroke(){}};
+ const prior=globalThis.document;
+ globalThis.document={createElement:()=>({getContext:()=>ctx,toDataURL:()=> 'data:image/png;base64,AA=='})};
+ try{
+  assert.ok(mathImage(tex));
+  const bar=marks.find(x=>x.from);
+  assert.equal(bar.from.y,bar.to.y);
+  assert.ok(bar.to.x>bar.from.x);
+  assert.equal(marks.filter(x=>x.value==='0').length,2,'phantom zero must not be painted');
+  const bases=marks.filter(x=>x.value==='2');assert.equal(bases.length,3);
+  assert.ok(bases.every(x=>Math.abs(x.x-bases[0].x)<.001),'place-value columns must right-align');
+  assert.ok(bases[1].y<bar.from.y&&bar.from.y<bases[2].y);
+ }finally{if(prior===undefined)delete globalThis.document;else globalThis.document=prior}
+});
+test('array rules support a top and bottom boundary with vertical separators unchanged',()=>{
+ const parsed=parseMath(raw`\begin{array}{r|r}\hline 2&4\\\hline 1&2\\\hline\end{array}`).items[0];
+ assert.deepEqual(parsed.rules,[0,1,2]);
+ assert.equal(parsed.spec,'r|r');
+ assert.equal(parsed.rows.length,2);
+});

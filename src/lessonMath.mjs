@@ -137,6 +137,7 @@ export function parseMath(input){
     if(!name)throw Error('Incomplete command');i+=name.length;
     if(['frac','dfrac','tfrac'].includes(name))return {kind:'frac',top:group(),bottom:group()};
     if(name==='sqrt')return {kind:'sqrt',body:group()};
+    if(['phantom','hphantom','vphantom'].includes(name))return {kind:'phantom',mode:name,body:group()};
     if(name==='text'||name==='mathrm'||name==='operatorname'){
       ws();const literal=/^\{([^{}\\]*)\}/.exec(input.slice(i));
       if(!literal)throw Error('Unsupported text group');
@@ -150,10 +151,20 @@ export function parseMath(input){
       if(!/^[lcr| ]+$/.test(spec))throw Error('Unsupported array columns');
       const endToken='\\end{array}',end=input.indexOf(endToken,i);
       if(end<0)throw Error('Unclosed array');
-      const rows=input.slice(i,end).trim().split(/\\\\/).map(row=>row.split('&').map(cell=>parseMath(cell.trim())));
+      const rawRows=input.slice(i,end).trim().split(/\\\\/),rows=[],rules=[];
+      for(let index=0;index<rawRows.length;index++){
+        let row=rawRows[index].trim();
+        // A horizontal rule belongs to a boundary between rows, not a cell.
+        // Keep any trailing rule after the last row as well.
+        while(/^\\hline(?![A-Za-z])/.test(row)){
+          rules.push(rows.length);row=row.slice(6).trimStart();
+        }
+        if(!row&&index===rawRows.length-1)continue;
+        rows.push(row.split('&').map(cell=>parseMath(cell.trim())));
+      }
       i=end+endToken.length;
-      if(rows.length>30||rows.some(r=>r.length!==spec.replace(/[| ]/g,'').length))throw Error('Invalid array columns');
-      return {kind:'array',spec,rows};
+      if(!rows.length||rows.length>30||rules.length>60||rows.some(r=>r.length!==spec.replace(/[| ]/g,'').length))throw Error('Invalid array columns');
+      return {kind:'array',spec,rows,rules};
     }
     if(Object.hasOwn(symbols,name))return {kind:'text',value:symbols[name]};
     throw Error('Unsupported TeX command: '+name);
@@ -186,6 +197,10 @@ function layout(ctx,node,size,fractionDepth=0){
   function text(value){ctx.font=font(size);const width=ctx.measureText(value).width;return {w:width,a:size*.8,d:size*.23,draw(x,y){ctx.font=font(size);ctx.fillText(value,x,y)}}}
   if(node.kind==='text')return text(node.value==='-'?' − ':/^[=+×÷·±∓≤≥≠≈<>]$/.test(node.value)?' '+node.value+' ':node.value);
   if(node.kind==='sized')return layout(ctx,node.body,size*node.scale,fractionDepth);
+  if(node.kind==='phantom'){
+    const body=layout(ctx,node.body,size,fractionDepth);
+    return {w:node.mode==='vphantom'?0:body.w,a:node.mode==='hphantom'?0:body.a,d:node.mode==='hphantom'?0:body.d,draw(){}};
+  }
   if(node.kind==='seq'){
     const parts=node.items.map(n=>layout(ctx,n,size,fractionDepth));
     return {w:parts.reduce((s,p)=>s+p.w,0),a:Math.max(size*.8,...parts.map(p=>p.a)),d:Math.max(size*.23,...parts.map(p=>p.d)),draw(x,y){for(const p of parts){p.draw(x,y);x+=p.w}}};
@@ -202,14 +217,22 @@ function layout(ctx,node,size,fractionDepth=0){
     return {w:r.w+b.w+size*.1,a:Math.max(r.a,b.a+size*.13),d:Math.max(r.d,b.d),draw(x,y){r.draw(x,y);b.draw(x+r.w,y);line(x+r.w,y-b.a-size*.08,x+r.w+b.w,y-b.a-size*.08)}};
   }
   if(node.kind==='script'){
-    const b=layout(ctx,node.base,size,fractionDepth),s=node.sup&&layout(ctx,node.sup,size*.67,fractionDepth),t=node.sub&&layout(ctx,node.sub,size*.67,fractionDepth),sy=-b.a*.65,ty=b.d+size*.35;
+    const b=layout(ctx,node.base,size,fractionDepth),s=node.sup&&layout(ctx,node.sup,size*.67,fractionDepth),t=node.sub&&layout(ctx,node.sub,size*.67,fractionDepth),sy=-b.a*.65,ty=Math.max(size*.24,b.d*.35);
     return {w:b.w+Math.max(s?.w??0,t?.w??0),a:Math.max(b.a,s?s.a-sy:0),d:Math.max(b.d,t?t.d+ty:0),draw(x,y){b.draw(x,y);s?.draw(x+b.w,y+sy);t?.draw(x+b.w,y+ty)}};
   }
   if(node.kind==='array'){
     const rows=node.rows.map(row=>row.map(cell=>layout(ctx,cell,size,fractionDepth))),cols=node.spec.replace(/[| ]/g,''),widths=Array.from(cols,(_,c)=>Math.max(...rows.map(r=>r[c].w))+size*.65);
     const heights=rows.map(row=>({a:Math.max(...row.map(v=>v.a))+size*.12,d:Math.max(...row.map(v=>v.d))+size*.12}));
-    const h=heights.reduce((s,v)=>s+v.a+v.d,0),w=widths.reduce((s,v)=>s+v,0),a=h/2+size*.25;
-    return {w,a,d:h-a,draw(x,y){let top=y-a;for(let r=0;r<rows.length;r++){let left=x;rows[r].forEach((v,c)=>{const pad=size*.325;v.draw(left+(cols[c]==='r'?widths[c]-pad-v.w:cols[c]==='l'?pad:(widths[c]-v.w)/2),top+heights[r].a);left+=widths[c]});top+=heights[r].a+heights[r].d}let col=0,left=x;for(const ch of node.spec){if(ch==='|')line(left,y-a,left,y-a+h);else if(ch!==' ')left+=widths[col++]}}};
+    const boundaryGap=Array.from({length:rows.length+1},(_,r)=>(node.rules??[]).filter(n=>n===r).length*size*.18);
+    const h=heights.reduce((s,v)=>s+v.a+v.d,0)+boundaryGap.reduce((s,v)=>s+v,0),w=widths.reduce((s,v)=>s+v,0),a=h/2+size*.25;
+    return {w,a,d:h-a,draw(x,y){
+      let top=y-a;
+      function ruleAt(r){const gap=boundaryGap[r];for(let n=0;n<Math.round(gap/(size*.18));n++){const yRule=top+(n+.5)*size*.18;line(x,yRule,x+w,yRule)}top+=gap}
+      for(let r=0;r<rows.length;r++){ruleAt(r);let left=x;rows[r].forEach((v,c)=>{const pad=size*.325;v.draw(left+(cols[c]==='r'?widths[c]-pad-v.w:cols[c]==='l'?pad:(widths[c]-v.w)/2),top+heights[r].a);left+=widths[c]});top+=heights[r].a+heights[r].d}
+      ruleAt(rows.length);
+      let col=0,left=x;for(const ch of node.spec){if(ch==='|')line(left,y-a,left,y-a+h);else if(ch!==' ')left+=widths[col++]}
+    }};
+
   }
   throw Error('Unsupported equation');
 }
@@ -240,4 +263,5 @@ export function renderMathHTML(html){
   for(const el of doc.body.querySelectorAll('['+MARKER+']'))fillMathElement(el,el.getAttribute(MARKER),el.getAttribute('data-math-display')==='true');
   return doc.body.innerHTML;
 }
+
 
