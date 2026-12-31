@@ -913,10 +913,10 @@ test('larger fractions and explicit size commands render in editor, preview, pri
  const wordBytes=await readFile(await docx.path());
  assert.ok(new Set(wordBytes.toString('latin1').match(/word\/media\/[^\x00-\x20]+?\.png/g)).size>=3);
  const pdf=page.waitForEvent('download',{timeout:20000});
- await button(page,'Download PDF').click();
+ await button(page.locator('.print-settings'),'Download PDF').click();
  const pdfBytes=await readFile(await (await pdf).path());
  assert.match(pdfBytes.toString('latin1'),/\/Subtype\s*\/Image/);
- await button(page,'Print').click();
+ await button(page.locator('.print-settings'),'Print').click();
  const print=page.locator('.print-lesson-body img[data-math-image]');
  assert.equal(await print.count(),3);
  assert.deepEqual(await print.evaluateAll(async els=>{await Promise.all(els.map(el=>el.decode()));return els.map(el=>[el.naturalWidth,el.naturalHeight])}),sizes);
