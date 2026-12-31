@@ -8,4 +8,5 @@ export function mathImage(tex:string,scale?:number):{src:string;width:number;hei
 export function fillMathElement(el:HTMLElement,tex:string,display:boolean,scale?:number):void;
 export function renderMathHTML(html:string):string;
 
+export const DEFAULT_MATH_SCALE:number;
 export function mathScale(value:unknown):number;

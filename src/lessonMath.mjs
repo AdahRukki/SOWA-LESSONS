@@ -375,8 +375,9 @@ function layout(ctx,node,size,fractionDepth=0,mode=''){
   }
   throw Error('Unsupported equation');
 }
-export function mathScale(value){const n=Number(value);return Number.isFinite(n)&&n>=.6&&n<=2?Math.round(n*100)/100:1}
-export function mathImage(tex,scale=1){
+export const DEFAULT_MATH_SCALE=1.2;
+export function mathScale(value){const n=Number(value);return Number.isFinite(n)&&n>=.6&&n<=2?Math.round(n*100)/100:DEFAULT_MATH_SCALE}
+export function mathImage(tex,scale=DEFAULT_MATH_SCALE){
   try{
     const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');if(!ctx)return null;
     const size=20*mathScale(scale),box=layout(ctx,parseMath(tex),size),pad=2,w=Math.ceil(box.w+pad*2),h=Math.ceil(box.a+box.d+pad*2);
@@ -386,7 +387,7 @@ export function mathImage(tex,scale=1){
     return {src:canvas.toDataURL('image/png'),width:w,height:h,baseline:box.d+pad};
   }catch{return null}
 }
-export function fillMathElement(el,tex,display,scale=1){
+export function fillMathElement(el,tex,display,scale=DEFAULT_MATH_SCALE){
   el.className='lesson-math'+(display?' lesson-math-display':'');
   el.style.display=display?'block':'inline-block';el.style.textAlign=display?'center':'';
   el.style.maxWidth='100%';el.style.breakInside='avoid';
@@ -400,7 +401,7 @@ export function renderMathHTML(html){
   const source=mathSourceHTML(html);
   if(!source.includes(MARKER))return source;
   const doc=new DOMParser().parseFromString(source,'text/html');
-  for(const el of doc.body.querySelectorAll('['+MARKER+']'))fillMathElement(el,el.getAttribute(MARKER),el.getAttribute('data-math-display')==='true',mathScale(el.getAttribute('data-math-scale')??1));
+  for(const el of doc.body.querySelectorAll('['+MARKER+']'))fillMathElement(el,el.getAttribute(MARKER),el.getAttribute('data-math-display')==='true',mathScale(el.getAttribute('data-math-scale')));
   return doc.body.innerHTML;
 }
 

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {splitMath,parseMath,sourceText,mathImage,mathScale} from '../src/lessonMath.mjs';
+import {splitMath,parseMath,sourceText,mathImage,mathScale,DEFAULT_MATH_SCALE} from '../src/lessonMath.mjs';
 const raw=String.raw;
 test('explicit delimiters keep complete source and distinguish display',()=>{
  const value=raw`Add \(\frac{2}{3}\) and \(\frac{1}{4}\).\[\frac{2}{3}+\frac{1}{4}=\frac{11}{12}\]`;
@@ -74,10 +74,10 @@ test('only fraction digits grow, their baselines stay separated, and nested frac
  try{
   const normal=mathImage(raw`4\frac{1}{4}-2\frac{2}{3}=\frac{51-32}{12}=\frac{19}{12}=1\frac{7}{12}`);
   assert.ok(normal);
-  assert.equal(marks[0].size,20); // whole number remains unchanged
+  assert.equal(marks[0].size,20*DEFAULT_MATH_SCALE); // whole number remains unchanged
   const numerator=marks.find(x=>x.value==='1'),denominator=marks.find((x,i)=>i>0&&x.value==='4');
   const bar=marks.find(x=>x.start);
-  assert.ok(numerator.size>20&&denominator.size>20);
+  assert.ok(numerator.size>20*DEFAULT_MATH_SCALE&&denominator.size>20*DEFAULT_MATH_SCALE);
   assert.ok(numerator.y<bar.start.y&&bar.start.y<denominator.y);
   assert.ok(normal.height>normal.baseline);
   const ordinary=mathImage(raw`\frac{1}{4}`);marks.length=0;
@@ -160,20 +160,25 @@ test('school maths notation parses, renders at all three sizes and preserves sou
  try{
   for(const [name,tex] of Object.entries(fixtures)){
    assert.ok(parseMath(tex),name);
-   const normal=mathImage(tex),large=mathImage(tex,1.44),max=mathImage(tex,2);
-   assert.ok(normal&&large&&max,name);
+   const normal=mathImage(tex,1),large=mathImage(tex),extra=mathImage(tex,1.44),max=mathImage(tex,2);
+   assert.ok(normal&&large&&extra&&max,name);
    assert.ok(large.width>normal.width&&large.height>normal.height,name);
-   assert.ok(max.width>large.width&&max.height>large.height,name);
+   assert.ok(extra.width>large.width&&extra.height>large.height,name);
+   assert.ok(max.width>extra.width&&max.height>extra.height,name);
+   assert.deepEqual(large,mathImage(tex,1.2),name);
    assert.equal(splitMath(sourceText(tex,true))[0].tex,tex,name);
   }
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original}
 });
 test('equation scale defaults safely and stays bounded',()=>{
- assert.equal(mathScale(undefined),1);
+ assert.equal(mathScale(undefined),1.2);
  assert.equal(mathScale('1.44'),1.44);
- assert.equal(mathScale('not-a-number'),1);
- assert.equal(mathScale(100),1);
- assert.equal(mathScale(.01),1);
+ assert.equal(mathScale(null),1.2);
+ assert.equal(mathScale('1'),1);
+ assert.equal(mathScale('0.8'),.8);
+ assert.equal(mathScale('not-a-number'),1.2);
+ assert.equal(mathScale(100),1.2);
+ assert.equal(mathScale(.01),1.2);
  assert.equal(mathScale(2),2);
  assert.equal(mathScale(.6),.6);
 });

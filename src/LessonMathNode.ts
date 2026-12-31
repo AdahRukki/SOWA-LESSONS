@@ -1,5 +1,5 @@
 import {Node} from '@tiptap/core';
-import {fillMathElement,sourceText,parseMath,mathScale} from './lessonMath.mjs';
+import {fillMathElement,sourceText,parseMath,mathScale,DEFAULT_MATH_SCALE} from './lessonMath.mjs';
 
 export const LessonMathNode=Node.create({
  name:'lessonMath',
@@ -10,7 +10,7 @@ export const LessonMathNode=Node.create({
  addAttributes(){return {
   tex:{default:'',parseHTML:el=>el.getAttribute('data-lesson-math')??'',renderHTML:a=>({'data-lesson-math':a.tex})},
   display:{default:false,parseHTML:el=>el.getAttribute('data-math-display')==='true',renderHTML:a=>({'data-math-display':String(a.display)})},
-  scale:{default:1,parseHTML:el=>mathScale(el.getAttribute('data-math-scale')??1),renderHTML:a=>mathScale(a.scale)===1?{}:{'data-math-scale':String(mathScale(a.scale))}}
+  scale:{default:DEFAULT_MATH_SCALE,parseHTML:el=>mathScale(el.getAttribute('data-math-scale')),renderHTML:a=>mathScale(a.scale)===DEFAULT_MATH_SCALE?{}:{'data-math-scale':String(mathScale(a.scale))}}
  }},
  parseHTML(){return [{tag:'span[data-lesson-math]'}]},
  renderText({node}){return sourceText(node.attrs.tex,node.attrs.display)},
@@ -42,7 +42,7 @@ export const LessonMathNode=Node.create({
    for(const [value,label] of [['0.8','Small'],['1','Normal'],['1.2','Large'],['1.44','Extra large'],['1.7','Very large'],['2','Maximum']]){
     const option=document.createElement('option');option.value=value;option.textContent=label;sizeSelect.append(option);
    }
-   sizeSelect.value=String(mathScale(current.attrs.scale));if(!sizeSelect.value)sizeSelect.value='1';
+   sizeSelect.value=String(mathScale(current.attrs.scale));if(!sizeSelect.value)sizeSelect.value=String(DEFAULT_MATH_SCALE);
    sizeLabel.append(sizeSelect);
    const status=document.createElement('p');status.setAttribute('role','status');
    const preview=document.createElement('div');preview.style.display='block';
