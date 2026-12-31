@@ -52,3 +52,40 @@ test('canvas layout puts numerator and denominator on opposite sides of a fracti
   assert.ok(vertical.to.y>vertical.from.y);
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original}
 });
+
+test('explicit size declarations are scoped and keep the original LaTeX intact',()=>{
+ const tex=raw`4{\large\frac{1}{4}}-2{\large\frac{2}{3}}=1{\large\frac{7}{12}}`;
+ const parsed=parseMath(tex);
+ assert.equal(parsed.items[0].value,'4');
+ assert.equal(parsed.items[1].items[0].kind,'sized');
+ assert.equal(parsed.items[1].items[0].scale,1.2);
+ assert.equal(parsed.items[1].items[0].body.kind,'frac');
+ assert.equal(parsed.items[2].value,'-');
+ assert.equal(parseMath(raw`\large 1\normalsize 2`).items[1].value,'2');
+ const wrapped=sourceText(tex,true);
+ assert.equal(splitMath(wrapped)[0].tex,tex);
+});
+test('only fraction digits grow, their baselines stay separated, and nested fractions are bounded',async()=>{
+ const {mathImage}=await import('../src/lessonMath.mjs');
+ const marks=[];let start;
+ const ctx={font:'',measureText(value){return {width:value.length*parseFloat(this.font)*.5}},fillText(value,x,y){marks.push({value,x,y,size:parseFloat(this.font)})},scale(){},beginPath(){},moveTo(x,y){start={x,y}},lineTo(x,y){marks.push({start,end:{x,y}})},stroke(){}};
+ const prior=globalThis.document;
+ globalThis.document={createElement:()=>({getContext:()=>ctx,toDataURL:()=> 'data:image/png;base64,AA=='})};
+ try{
+  const normal=mathImage(raw`4\frac{1}{4}-2\frac{2}{3}=\frac{51-32}{12}=\frac{19}{12}=1\frac{7}{12}`);
+  assert.ok(normal);
+  assert.equal(marks[0].size,20); // whole number remains unchanged
+  const numerator=marks.find(x=>x.value==='1'),denominator=marks.find((x,i)=>i>0&&x.value==='4');
+  const bar=marks.find(x=>x.start);
+  assert.ok(numerator.size>20&&denominator.size>20);
+  assert.ok(numerator.y<bar.start.y&&bar.start.y<denominator.y);
+  assert.ok(normal.height>normal.baseline);
+  const ordinary=mathImage(raw`\frac{1}{4}`);marks.length=0;
+  const large=mathImage(raw`{\large\frac{1}{4}}`);
+  assert.ok(large.width>ordinary.width&&large.height>ordinary.height);
+  assert.ok(marks.find(x=>x.value==='1').size>21.6);
+  marks.length=0;
+  assert.ok(mathImage(raw`\frac{\frac{1}{2}}{3}`));
+  assert.ok(marks.find(x=>x.value==='1').size<marks.find(x=>x.value==='3').size);
+ }finally{if(prior===undefined)delete globalThis.document;else globalThis.document=prior}
+});

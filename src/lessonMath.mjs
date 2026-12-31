@@ -3,6 +3,11 @@
 // left verbatim rather than silently changing its mathematical meaning.
 const MAX_SOURCE=4000;
 const MARKER='data-lesson-math';
+// Top-level fraction digits should be as readable as the surrounding lesson
+// text. Nested fractions remain smaller to avoid runaway height and width.
+const FRACTION_SCALE=1.08;
+const NESTED_FRACTION_SCALE=.82;
+const TEX_SIZE={tiny:.5,scriptsize:.7,footnotesize:.8,small:.9,normalsize:1,large:1.2,Large:1.44,LARGE:1.73,huge:2.07,Huge:2.49};
 const ESC=String.fromCharCode(92);
 const symbols={times:'×',div:'÷',cdot:'·',pm:'±',mp:'∓',le:'≤',leq:'≤',ge:'≥',geq:'≥',neq:'≠',ne:'≠',approx:'≈',pi:'π',theta:'θ',alpha:'α',beta:'β',infty:'∞',degree:'°',circ:'°',ldots:'…',dots:'…',colon:':',rightarrow:'→',quad:'  ',qquad:'    ',',':' ', ';':' ', ':':' ', '!':'', '%':'%', '$':'$', '&':'&', '{':'{', '}':'}', ' ':' '};
 function escaped(s,i){let n=0;while(i>0&&s[--i]===ESC)n++;return n%2===1}
@@ -157,43 +162,51 @@ export function parseMath(input){
   function script(){ws();return atom()}
   function sequence(stop){
     if(++depth>40)throw Error('Equation nesting is too deep');
-    const items=[];
+    const items=[];let activeScale=1;
     while(i<input.length&&input[i]!==stop){
       if(input[i]==='}')throw Error('Unexpected closing brace');
       if(/\s/.test(input[i])){i++;continue}
+      // TeX size commands are declarations scoped to the current group.
+      // Preserve the original expression; this only changes its layout AST.
+      const sizeCommand=input[i]===ESC?/^[A-Za-z]+/.exec(input.slice(i+1))?.[0]:null;
+      if(sizeCommand&&Object.hasOwn(TEX_SIZE,sizeCommand)){
+        activeScale=TEX_SIZE[sizeCommand];i+=sizeCommand.length+1;continue;
+      }
       let item=atom(),sup,sub;
       while(input[i]==='^'||input[i]==='_'){const op=input[i++];if(op==='^'){if(sup)throw Error('Duplicate superscript');sup=script()}else{if(sub)throw Error('Duplicate subscript');sub=script()}}
       if(sup||sub)item={kind:'script',base:item,sup,sub};
-      items.push(item);
+      items.push(activeScale===1?item:{kind:'sized',scale:activeScale,body:item});
     }
     depth--;return {kind:'seq',items};
   }
   return sequence();
 }
 const font=(size)=>size+'px "Times New Roman", serif';
-function layout(ctx,node,size){
+function layout(ctx,node,size,fractionDepth=0){
   function text(value){ctx.font=font(size);const width=ctx.measureText(value).width;return {w:width,a:size*.8,d:size*.23,draw(x,y){ctx.font=font(size);ctx.fillText(value,x,y)}}}
   if(node.kind==='text')return text(node.value==='-'?' − ':/^[=+×÷·±∓≤≥≠≈<>]$/.test(node.value)?' '+node.value+' ':node.value);
+  if(node.kind==='sized')return layout(ctx,node.body,size*node.scale,fractionDepth);
   if(node.kind==='seq'){
-    const parts=node.items.map(n=>layout(ctx,n,size));
+    const parts=node.items.map(n=>layout(ctx,n,size,fractionDepth));
     return {w:parts.reduce((s,p)=>s+p.w,0),a:Math.max(size*.8,...parts.map(p=>p.a)),d:Math.max(size*.23,...parts.map(p=>p.d)),draw(x,y){for(const p of parts){p.draw(x,y);x+=p.w}}};
   }
   function line(x,y,x2,y2){ctx.lineWidth=Math.max(1,size*.055);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x2,y2);ctx.stroke()}
   if(node.kind==='frac'){
-    const n=layout(ctx,node.top,size*.82),d=layout(ctx,node.bottom,size*.82),gap=size*.12,w=Math.max(n.w,d.w)+size*.28,bar=-size*.23;
+    const digitSize=size*(fractionDepth===0?FRACTION_SCALE:NESTED_FRACTION_SCALE);
+    const n=layout(ctx,node.top,digitSize,fractionDepth+1),d=layout(ctx,node.bottom,digitSize,fractionDepth+1),gap=size*.12,w=Math.max(n.w,d.w)+size*.28,bar=-size*.23;
     const ny=bar-gap-n.d,dy=bar+gap+d.a;
     return {w,a:-ny+n.a,d:Math.max(size*.23,dy+d.d),draw(x,y){n.draw(x+(w-n.w)/2,y+ny);d.draw(x+(w-d.w)/2,y+dy);line(x,y+bar,x+w,y+bar)}};
   }
   if(node.kind==='sqrt'){
-    const b=layout(ctx,node.body,size),r=text('√');
+    const b=layout(ctx,node.body,size,fractionDepth),r=text('√');
     return {w:r.w+b.w+size*.1,a:Math.max(r.a,b.a+size*.13),d:Math.max(r.d,b.d),draw(x,y){r.draw(x,y);b.draw(x+r.w,y);line(x+r.w,y-b.a-size*.08,x+r.w+b.w,y-b.a-size*.08)}};
   }
   if(node.kind==='script'){
-    const b=layout(ctx,node.base,size),s=node.sup&&layout(ctx,node.sup,size*.67),t=node.sub&&layout(ctx,node.sub,size*.67),sy=-b.a*.65,ty=b.d+size*.35;
+    const b=layout(ctx,node.base,size,fractionDepth),s=node.sup&&layout(ctx,node.sup,size*.67,fractionDepth),t=node.sub&&layout(ctx,node.sub,size*.67,fractionDepth),sy=-b.a*.65,ty=b.d+size*.35;
     return {w:b.w+Math.max(s?.w??0,t?.w??0),a:Math.max(b.a,s?s.a-sy:0),d:Math.max(b.d,t?t.d+ty:0),draw(x,y){b.draw(x,y);s?.draw(x+b.w,y+sy);t?.draw(x+b.w,y+ty)}};
   }
   if(node.kind==='array'){
-    const rows=node.rows.map(row=>row.map(cell=>layout(ctx,cell,size))),cols=node.spec.replace(/[| ]/g,''),widths=Array.from(cols,(_,c)=>Math.max(...rows.map(r=>r[c].w))+size*.65);
+    const rows=node.rows.map(row=>row.map(cell=>layout(ctx,cell,size,fractionDepth))),cols=node.spec.replace(/[| ]/g,''),widths=Array.from(cols,(_,c)=>Math.max(...rows.map(r=>r[c].w))+size*.65);
     const heights=rows.map(row=>({a:Math.max(...row.map(v=>v.a))+size*.12,d:Math.max(...row.map(v=>v.d))+size*.12}));
     const h=heights.reduce((s,v)=>s+v.a+v.d,0),w=widths.reduce((s,v)=>s+v,0),a=h/2+size*.25;
     return {w,a,d:h-a,draw(x,y){let top=y-a;for(let r=0;r<rows.length;r++){let left=x;rows[r].forEach((v,c)=>{const pad=size*.325;v.draw(left+(cols[c]==='r'?widths[c]-pad-v.w:cols[c]==='l'?pad:(widths[c]-v.w)/2),top+heights[r].a);left+=widths[c]});top+=heights[r].a+heights[r].d}let col=0,left=x;for(const ch of node.spec){if(ch==='|')line(left,y-a,left,y-a+h);else if(ch!==' ')left+=widths[col++]}}};
@@ -217,7 +230,7 @@ export function fillMathElement(el,tex,display){
   const image=mathImage(tex);
   if(!image){el.textContent=sourceText(tex,display);el.title='Unsupported or incomplete mathematics — source preserved';return}
   const img=el.ownerDocument.createElement('img');img.src=image.src;img.alt=sourceText(tex,display);
-  img.setAttribute('data-math-image','true');img.style.width=(image.width/20)+'em';img.style.maxWidth='100%';img.style.height='auto';img.style.verticalAlign=(-image.baseline/20)+'em';img.style.display='inline-block';
+  img.setAttribute('data-math-image','true');img.style.width=(image.width/20)+'em';img.style.maxWidth='100%';img.style.height='auto';img.style.verticalAlign=display?'middle':(-image.baseline/20)+'em';img.style.display='inline-block';
   el.replaceChildren(img);
 }
 export function renderMathHTML(html){
@@ -227,3 +240,4 @@ export function renderMathHTML(html){
   for(const el of doc.body.querySelectorAll('['+MARKER+']'))fillMathElement(el,el.getAttribute(MARKER),el.getAttribute('data-math-display')==='true');
   return doc.body.innerHTML;
 }
+
