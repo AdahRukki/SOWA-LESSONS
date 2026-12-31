@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {splitMath,parseMath,sourceText} from '../src/lessonMath.mjs';
+import {splitMath,parseMath,sourceText,mathImage,mathScale} from '../src/lessonMath.mjs';
 const raw=String.raw;
 test('explicit delimiters keep complete source and distinguish display',()=>{
  const value=raw`Add \(\frac{2}{3}\) and \(\frac{1}{4}\).\[\frac{2}{3}+\frac{1}{4}=\frac{11}{12}\]`;
@@ -123,4 +123,57 @@ test('array rules support a top and bottom boundary with vertical separators unc
  assert.deepEqual(parsed.rules,[0,1,2]);
  assert.equal(parsed.spec,'r|r');
  assert.equal(parsed.rows.length,2);
+});
+
+const r=String.raw;
+const fixtures={
+carry:r`\begin{array}{rrrr}&\carry{1}&\carry{1}&\\&2&8&7\\+&1&5&6\\\hline&4&4&3\end{array}`,
+borrow:r`\overset{3}{\cancel{4}}\;\overset{12}{\cancel{2}}`,
+longDivision:r`\begin{array}{r}13\\\longdiv{156}{12}\\12\phantom{0}\\\hline36\\36\\\hline0\end{array}`,
+partialRule:r`\begin{array}{r|cc}2&4&6\\\cline{2-3}1&2&3\end{array}`,
+aligned:r`\begin{aligned}2x+4&=12\\2x&=8\\x&=4\end{aligned}`,
+cubeRoot:r`\sqrt[3]{27}=3`,
+recurring:r`\frac{1}{3}=0.\overline{3}`,
+brackets:r`\left(\frac{2}{3}+\frac{1}{4}\right)`,
+box:r`\boxed{x=5}`,
+trig:r`\sin\theta=\frac{1}{2}`,
+log:r`\log_{10}100=2`,
+sets:r`x\in\mathbb{R},\quad A\cup B,\ A\cap B,\ A\subseteq B`,
+geometry:r`\angle ABC=90^\circ,\quad AB\perp BC`,
+vector:r`\vec{AB}+\overrightarrow{BC}`,
+simultaneous:r`\begin{cases}x+y=7\\x-y=3\end{cases}`,
+matrix:r`\begin{pmatrix}1&2\\3&4\end{pmatrix}`,
+differentiate:r`\frac{dy}{dx}=2x`,
+integral:r`\int_0^2 x^2\,dx=\frac{8}{3}`,
+sum:r`\sum_{i=1}^{n}i=\frac{n(n+1)}{2}`,
+limits:r`\lim_{x\to0}\frac{\sin x}{x}=1`,
+nested:r`\left[\begin{matrix}\frac{1}{2}&\sqrt{3}\\1&\begin{matrix}2&3\\4&5\end{matrix}\end{matrix}\right]`,
+binary:r`\begin{array}{r}101_2\\+\phantom{0}10_2\\\hline111_2\end{array}`,
+styled:r`\Large\boxed{\sqrt[3]{27}=3}`,
+};
+
+
+test('school maths notation parses, renders at all three sizes and preserves source',()=>{
+ const ctx={font:'',measureText(value){return {width:[...value].length*parseFloat(this.font)*.5}},fillText(){},scale(){},beginPath(){},moveTo(){},lineTo(){},quadraticCurveTo(){},stroke(){},save(){},restore(){},strokeRect(){}};
+ const original=globalThis.document;
+ globalThis.document={createElement:()=>({getContext:()=>ctx,toDataURL:()=> 'data:image/png;base64,AA=='})};
+ try{
+  for(const [name,tex] of Object.entries(fixtures)){
+   assert.ok(parseMath(tex),name);
+   const normal=mathImage(tex),large=mathImage(tex,1.44),max=mathImage(tex,2);
+   assert.ok(normal&&large&&max,name);
+   assert.ok(large.width>normal.width&&large.height>normal.height,name);
+   assert.ok(max.width>large.width&&max.height>large.height,name);
+   assert.equal(splitMath(sourceText(tex,true))[0].tex,tex,name);
+  }
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original}
+});
+test('equation scale defaults safely and stays bounded',()=>{
+ assert.equal(mathScale(undefined),1);
+ assert.equal(mathScale('1.44'),1.44);
+ assert.equal(mathScale('not-a-number'),1);
+ assert.equal(mathScale(100),1);
+ assert.equal(mathScale(.01),1);
+ assert.equal(mathScale(2),2);
+ assert.equal(mathScale(.6),.6);
 });

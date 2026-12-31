@@ -1,4 +1,4 @@
-import {mathImage,mathSourceHTML,sourceText} from './lessonMath.mjs';
+import {mathImage,mathSourceHTML,sourceText,mathScale} from './lessonMath.mjs';
 import {ExternalHyperlink,Document,Packer,Paragraph,TextRun,HeadingLevel,Table,TableRow,TableCell,WidthType,TableOfContents,AlignmentType,Header,Footer,PageNumber,ImageRun,BorderStyle,VerticalAlign} from 'docx';
 import {formatLessonHTML} from './lessonHeadingFormat.mjs';
 import type {PageSettings,PrintableWeek} from './DocumentSettings';
@@ -16,7 +16,7 @@ function inline(node:Node,inherited:RunStyle={}):Array<TextRun|ExternalHyperlink
  if(!(node instanceof HTMLElement))return [];
  const tag=node.tagName.toLowerCase(),css=node.style;
  if(node.hasAttribute('data-lesson-math')){
-  const tex=node.getAttribute('data-lesson-math')??'',display=node.getAttribute('data-math-display')==='true',picture=mathImage(tex);
+  const tex=node.getAttribute('data-lesson-math')??'',display=node.getAttribute('data-math-display')==='true',picture=mathImage(tex,mathScale(node.getAttribute('data-math-scale')??1));
   const data=picture&&imageData(picture.src);
   if(!picture||!data)return [new TextRun({...inherited,text:sourceText(tex,display)})];
   const em=(typeof inherited.size==='number'?inherited.size/2:12)*4/3;
@@ -139,4 +139,5 @@ export async function downloadClassDocx(input:ClassExportDocument,settings:PageS
  if(containsImages)warnings.push('Inspect image proportions and positioning in the downloaded document.');
  return {warnings};
 }
+
 
