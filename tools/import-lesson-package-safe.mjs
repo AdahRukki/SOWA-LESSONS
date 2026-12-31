@@ -43,7 +43,7 @@ if(confirmed!==null&&(confirmed<1||confirmed>SAVE_REQUEST_MIB))throw Error('Inva
 const detectedLegacyLimit=legacyDocumentLimit(source);
 const sourceLimit=configuredLimit??detectedLegacyLimit;
 const patchSaves=source.includes("app.patch('/api/workspace/changes'")&&
- /(?:fetch|patchStudio|studioRequest)\(['"]\/api\/workspace\/changes['"]/.test(await readFile(join(appDir,'src/offlineStorage.ts'),'utf8').catch(()=> '');
+ /(?:fetch|patchStudio|studioRequest)\(['"]\/api\/workspace\/changes['"]/.test(await readFile(join(appDir,'src/offlineStorage.ts'),'utf8').catch(()=> ''));
 // On legacy deployments with multiple declarations, require the operator to
 // verify the running document route and reverse-proxy limit. A confirmation can
 // only reduce the detected limit, never raise it. Unknown routes still fail.
