@@ -853,3 +853,34 @@ test('ChatGPT lesson paste retains heading hierarchy, school defaults, manual al
  assert.equal(await editor(page).locator('h2').evaluate(el=>getComputedStyle(el).textAlign),'left');
  assert.equal(await editor(page).locator('h3').filter({hasText:'Content'}).evaluate(el=>getComputedStyle(el).textAlign),'center');
 });
+
+
+test('existing equations render, can be edited, and save only their source',async t=>{
+ const {page,start,responder,writes}=await setup(t,'editor');
+ responder.documents.workspace=structuredClone(workspace);
+ const raw=String.raw;
+ responder.documents.workspace.projects[0].weeks[0].content=raw`<p>Add \(\frac{2}{3}\) and \(\frac{1}{4}\).</p><p>\[</p><p>4\frac{1}{4}-2\frac{2}{3}=1\frac{7}{12}</p><p>\]</p><p>\[\begin{array}{r|cc}2 &amp; 4 &amp; 6\\2 &amp; 2 &amp; 3\\3 &amp; 1 &amp; 3\\ &amp; 1 &amp; 1\end{array}\]</p><p>Cost $5 and $10.</p>`;
+ await start();await staffOpen(page);
+ const maths=editor(page).locator('[data-lesson-math]');
+ await maths.first().waitFor();
+ assert.equal(await maths.count(),4);
+ assert.equal(await editor(page).locator('img[data-math-image]').count(),4);
+ assert.match(await editor(page).innerText(),/Cost \$5 and \$10/);
+ assert.equal(writes.length,0);
+ await maths.first().click();
+ const dialog=page.locator('dialog.lesson-math-dialog');
+ await dialog.locator('textarea').fill(raw`\frac{3}{5}`);
+ await button(dialog,'Apply').click();
+ await button(page,'Save lesson').click();await waitForText(page,'Lesson saved.');
+ const saved=writes.at(-1).body.content;
+ assert.ok(saved.includes(raw`\frac{3}{5}`));
+ assert.doesNotMatch(saved,/data:image\/png/);
+ responder.documents.workspace.projects[0].weeks[0].content=saved;
+ await page.reload();await staffOpen(page);
+ await maths.first().waitFor();
+ assert.equal(await maths.first().getAttribute('data-lesson-math'),raw`\frac{3}{5}`);
+ await page.setViewportSize({width:390,height:844});
+ const rendered=page.locator('.ProseMirror img[data-math-image]').first();
+ await rendered.waitFor();
+ assert.ok(await rendered.evaluate(img=>img.complete&&img.naturalHeight>0));
+});

@@ -1,3 +1,4 @@
+import {mathImage,mathSourceHTML,sourceText} from './lessonMath.mjs';
 import {ExternalHyperlink,Document,Packer,Paragraph,TextRun,HeadingLevel,Table,TableRow,TableCell,WidthType,TableOfContents,AlignmentType,Header,Footer,PageNumber,ImageRun,BorderStyle,VerticalAlign} from 'docx';
 import {formatLessonHTML} from './lessonHeadingFormat.mjs';
 import type {PageSettings,PrintableWeek} from './DocumentSettings';
@@ -10,10 +11,20 @@ const run=(text:string,bold=false,italic=false)=>new TextRun({text,bold,italics:
 type RunOptions=ConstructorParameters<typeof TextRun>[0];
 type RunStyle=Exclude<RunOptions,string>;
 const colorHex=(value:string)=>{const v=value.trim();if(/^#[0-9a-f]{6}$/i.test(v))return v.slice(1).toUpperCase();if(/^#[0-9a-f]{3}$/i.test(v))return v.slice(1).split('').map(c=>c+c).join('').toUpperCase();const m=/^rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)/i.exec(v);return m?m.slice(1,4).map(n=>Math.min(255,Number(n)).toString(16).padStart(2,'0')).join('').toUpperCase():undefined};
-function inline(node:Node,inherited:RunStyle={}):Array<TextRun|ExternalHyperlink>{
+function inline(node:Node,inherited:RunStyle={}):Array<TextRun|ExternalHyperlink|ImageRun>{
  if(node.nodeType===Node.TEXT_NODE)return [new TextRun({...inherited,text:node.textContent||''})];
  if(!(node instanceof HTMLElement))return [];
  const tag=node.tagName.toLowerCase(),css=node.style;
+ if(node.hasAttribute('data-lesson-math')){
+  const tex=node.getAttribute('data-lesson-math')??'',display=node.getAttribute('data-math-display')==='true',picture=mathImage(tex);
+  const data=picture&&imageData(picture.src);
+  if(!picture||!data)return [new TextRun({...inherited,text:sourceText(tex,display)})];
+  const em=(typeof inherited.size==='number'?inherited.size/2:12)*4/3;
+  const scale=Math.min(em/20,440/picture.width);
+  const image=new ImageRun({data:data.data,type:'png',transformation:{width:Math.max(1,Math.round(picture.width*scale)),height:Math.max(1,Math.round(picture.height*scale))},altText:{title:'Mathematics',description:sourceText(tex,display),name:'Mathematics'}});
+  const alone=node.parentElement?.textContent?.trim()===node.textContent?.trim();
+  return display&&!alone?[new TextRun({break:1}),image,new TextRun({break:1})]:[image];
+ }
  if(tag==='a'&&/^(https?:\/\/|mailto:)/i.test(node.getAttribute('href')||''))return [new ExternalHyperlink({link:node.getAttribute('href')!,children:Array.from(node.childNodes).flatMap(child=>inline(child,{...inherited,underline:{},color:'07599E'})).filter((r):r is TextRun=>r instanceof TextRun)})];
  if(tag==='br')return [new TextRun({...inherited,break:1})];
  const style:RunStyle={...inherited};
@@ -30,7 +41,8 @@ function inline(node:Node,inherited:RunStyle={}):Array<TextRun|ExternalHyperlink
  return Array.from(node.childNodes).flatMap(child=>inline(child,style));
 }
 function paragraphStyle(el:HTMLElement){
- const a=el.style.textAlign||el.getAttribute('align')||'';
+ const onlyMath=el.matches('[data-lesson-math][data-math-display="true"]')?el:el.querySelector('[data-lesson-math][data-math-display="true"]');
+ const a=onlyMath&&el.textContent?.trim()===onlyMath.textContent?.trim()?'center':el.style.textAlign||el.getAttribute('align')||'';
  const alignment=a==='center'?AlignmentType.CENTER:a==='right'?AlignmentType.RIGHT:a==='justify'?AlignmentType.JUSTIFIED:a==='left'?AlignmentType.LEFT:undefined;
  const line=parseFloat(el.style.lineHeight);const margin=parseFloat(el.style.marginLeft);
  return {alignment,spacing:Number.isFinite(line)&&line>=1&&line<=3?{line:Math.round(line*240)}:undefined,indent:Number.isFinite(margin)&&margin>0?{left:Math.round(margin*15)}:undefined};
@@ -56,7 +68,7 @@ function wordCell(cell:HTMLElement){
  return new TableCell({children:paragraphs.length?paragraphs:[new Paragraph({children:inline(cell),...paragraphStyle(cell)})],columnSpan:Math.max(1,Number(cell.getAttribute('colspan'))||1),rowSpan:Math.max(1,Number(cell.getAttribute('rowspan'))||1),verticalAlign,shading:fill?{fill}:undefined,borders:{top:border,bottom:border,left:border,right:border}});
 }
 function htmlBlocks(html:string,weekNumber:number,headingOffset=0):Array<Paragraph|Table>{
- const root=new DOMParser().parseFromString('<div>'+formatLessonHTML(html,'export')+'</div>','text/html').body.firstElementChild;if(!root)return [];
+ const root=new DOMParser().parseFromString('<div>'+formatLessonHTML(mathSourceHTML(html),'export')+'</div>','text/html').body.firstElementChild;if(!root)return [];
  const out:Array<Paragraph|Table>=[];let figureNumber=0;
  function visit(element:HTMLElement,depth=0){
   const tag=element.tagName.toLowerCase();
@@ -70,7 +82,7 @@ function htmlBlocks(html:string,weekNumber:number,headingOffset=0):Array<Paragra
   if(tag==='div'||tag==='blockquote'){if(Array.from(element.children).some(c=>/^(P|H[1-4]|UL|OL|TABLE|DIV|IMG|FIGURE|HR)$/.test(c.tagName))){Array.from(element.children).filter((c):c is HTMLElement=>c instanceof HTMLElement).forEach(c=>visit(c,depth));return}}
   out.push(new Paragraph({children:inline(element),...paragraphStyle(element)}));
  }
- Array.from(root.children).filter((c):c is HTMLElement=>c instanceof HTMLElement).forEach(c=>visit(c));
+ Array.from(root.childNodes).forEach(c=>{if(c instanceof HTMLElement)visit(c);else if(c.nodeType===Node.TEXT_NODE&&c.textContent?.trim())out.push(new Paragraph({children:inline(c)}))});
  return out;
 }
 function guideBlocks(plan:PrintableWeek['plan'],nested=false):Array<Paragraph|Table>{if(!plan)return[];const out:Array<Paragraph|Table>=[new Paragraph({text:"Part A — Teacher's Lesson Guide",heading:nested?HeadingLevel.HEADING_3:HeadingLevel.HEADING_2})];const fields:[string,string][]=[['Duration',plan.duration],['Previous Knowledge',plan.previousKnowledge],['Instructional Materials',plan.materials],['Teaching Methods',plan.methods],['Learning Objectives',plan.objectives],['Introduction / Set Induction',plan.introduction]];fields.forEach(([label,text])=>{if(text)out.push(new Paragraph({children:[run(label+': ',true),run(text)]}))});if(plan.presentation.length){out.push(new Paragraph({text:'Lesson Presentation',heading:nested?HeadingLevel.HEADING_4:HeadingLevel.HEADING_3}));out.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},rows:[new TableRow({children:['Stage',"Teacher's Activities","Pupils' Activities"].map(x=>new TableCell({children:[new Paragraph({children:[run(x,true)]})]}))}),...plan.presentation.map(p=>new TableRow({children:[p.stage,p.teacher,p.pupils].map(x=>new TableCell({children:[new Paragraph({text:x})]}))}))]}))}([['Class Activity',plan.activity],['Conclusion',plan.conclusion],['Differentiated Learning',plan.differentiation],['References',plan.references],["Teacher's Reflection",plan.reflection]] as [string,string][]).forEach(([label,text])=>{if(text)out.push(new Paragraph({children:[run(label+': ',true),run(text)]}))});return out}
@@ -127,3 +139,4 @@ export async function downloadClassDocx(input:ClassExportDocument,settings:PageS
  if(containsImages)warnings.push('Inspect image proportions and positioning in the downloaded document.');
  return {warnings};
 }
+

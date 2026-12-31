@@ -1,7 +1,7 @@
 name: Build verification
 on:
   push:
-    branches: [main, feature/centralised-architecture, feature/studio-reliability, feature/studio-on-demand, feature/studio-integration-candidate]
+    branches: [main, feature/centralised-architecture, feature/studio-reliability, feature/studio-on-demand, feature/studio-integration-candidate, fix/lesson-math-rendering]
   pull_request:
     branches: [main, feature/centralised-architecture]
 jobs:

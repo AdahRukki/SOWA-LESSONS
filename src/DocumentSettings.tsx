@@ -1,3 +1,4 @@
+import {mathSourceHTML,renderMathHTML} from './lessonMath.mjs';
 import {formatLessonHTML} from './lessonHeadingFormat.mjs';
 import DOMPurify from 'dompurify';
 import {prepareWeeks} from './catalogue';
@@ -9,7 +10,7 @@ import type {LessonPlan} from './TeacherGuide';
 
 import {inspectProject} from './exportPreflight';
 import type {CoverageReport} from './schemeCoverage';
-const printableLessonHTML=(html:string)=>DOMPurify.sanitize(formatLessonHTML(html,'export'));
+const printableLessonHTML=(html:string)=>DOMPurify.sanitize(renderMathHTML(formatLessonHTML(mathSourceHTML(html),'export')));
 export type PageSettings={paper:'A4'|'A5'|'Letter'|'Legal';orientation:'portrait'|'landscape';fontFamily:string;fontSize:number;lineSpacing:number;marginMm:number;showGuide:boolean;showTOC:boolean};
 export const DEFAULT_SETTINGS:PageSettings={paper:'A4',orientation:'portrait',fontFamily:'Georgia',fontSize:12,lineSpacing:1.4,marginMm:18,showGuide:true,showTOC:true};
 export type PrintableWeek={deferredWeek?:string;id:string;title:string;content:string;plan?:LessonPlan;weekNumber?:number};
@@ -90,3 +91,4 @@ export function PrintableDocument({settings,project,printWeekIds}:Omit<Props,'on
  {printableWeeks.map(week=><article className="print-week" key={week.id}><header className="print-running"><img src="/assets/sowa-logo.png" alt=""/>SEAT OF WISDOM ACADEMY · {project.className} · {project.term}</header><h1>Week {project.weeks.findIndex(x=>x.id===week.id)+1}: {week.title}</h1>{settings.showGuide&&<GuidePrint plan={week.plan}/>}<h2>Part B — Detailed Lesson Content</h2><div className="print-lesson-body" dangerouslySetInnerHTML={{__html:printableLessonHTML(week.content)}}/></article>)}
  </div></>
 }
+

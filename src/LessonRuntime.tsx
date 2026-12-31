@@ -1,3 +1,4 @@
+import {mathSourceHTML} from './lessonMath.mjs';
 import { useLayoutEffect } from 'react';
 import { useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -30,7 +31,7 @@ export default function LessonRuntime({
       TableCell,
       ...editorFormatting,
     ],
-    content,
+    content: mathSourceHTML(content),
     editorProps: { attributes: { class: 'lesson-body', spellcheck: 'true' } },
     onUpdate: ({ editor }) => onUpdate(editor),
   });
@@ -40,3 +41,4 @@ export default function LessonRuntime({
   }, [editor, onReady]);
   return null;
 }
+

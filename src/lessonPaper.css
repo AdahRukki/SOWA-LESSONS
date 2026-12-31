@@ -57,3 +57,16 @@
 .sheet-flow .tiptap h4:not([data-lesson-heading="section"]),
 .adaptive-editor .ProseMirror h4:not([data-lesson-heading="section"]),
 .ProseMirror.lesson-body h4:not([data-lesson-heading="section"]) {text-align:left;font-weight:700}
+
+
+/* Equation images are transient views of editable source, not lesson illustrations. */
+.lesson-math {max-width:100%;white-space:normal;break-inside:avoid;line-height:normal}
+.lesson-math-display {text-align:center;margin:.3em 0}
+.lesson-math img[data-math-image] {max-width:100%;height:auto;object-fit:contain;margin:0;padding:0;border:0;box-shadow:none;float:none}
+.ProseMirror[contenteditable="true"] .lesson-math {cursor:pointer}
+.ProseMirror[contenteditable="true"] .lesson-math:focus {outline:2px solid #1677ac}
+.lesson-math-dialog {width:min(36rem,90vw);border:1px solid #8795a3;border-radius:8px;padding:1rem}
+.lesson-math-dialog label {display:block;margin:.6rem 0}
+.lesson-math-dialog textarea {display:block;width:100%;box-sizing:border-box;font-family:monospace}
+.lesson-math-dialog div {display:flex;justify-content:flex-end;gap:.5rem}
+.lesson-math-dialog button {padding:.5rem .8rem}

@@ -2,6 +2,8 @@ import {Extension,Mark,Node,mergeAttributes} from '@tiptap/core';
 import type {Editor} from '@tiptap/core';
 import {Plugin} from '@tiptap/pm/state';
 import {DOMParser as ProseMirrorDOMParser} from '@tiptap/pm/model';
+import {LessonMathNode} from './LessonMathNode';
+import {mathSourceHTML,mathPlainTextHTML} from './lessonMath.mjs';
 import {formatLessonHTML,headingRole,inheritedAlignment,structuredLessonText} from './lessonHeadingFormat.mjs';
 
 export const fonts=['Georgia','Arial','Times New Roman','Calibri','Cambria','Verdana','Courier New'];
@@ -42,11 +44,13 @@ export const LessonHeadingAppearance=Extension.create({
  }}]},
  addProseMirrorPlugins(){return [new Plugin({
   props:{
-   transformPastedHTML:html=>formatLessonHTML(html,'paste'),
+   transformPastedHTML:html=>mathSourceHTML(formatLessonHTML(html,'paste')),
    handlePaste(view,event){
     const clipboard=event.clipboardData;
     if(!clipboard||clipboard.getData('text/html'))return false;
-    const html=structuredLessonText(clipboard.getData('text/plain'));
+    const plain=clipboard.getData('text/plain');
+    const structured=structuredLessonText(plain);
+    const html=structured?mathSourceHTML(structured):mathPlainTextHTML(plain);
     if(!html)return false;
     const dom=new DOMParser().parseFromString(html,'text/html').body;
     const slice=ProseMirrorDOMParser.fromSchema(view.state.schema).parseSlice(dom,{preserveWhitespace:true});
@@ -81,7 +85,7 @@ export function insertPageBreak(editor:Editor){
 }
 export const PageBreak=Node.create({name:'pageBreak',priority:1100,addKeyboardShortcuts(){return {'Mod-Enter':()=>insertPageBreak(this.editor)}},group:'block',atom:true,selectable:true,parseHTML(){return [{tag:'div[data-page-break]'},{tag:'div[style*="page-break-before: always"]'}]},renderHTML(){return ['div',{'data-page-break':'true',class:'manual-page-break',contenteditable:'false'}]}});
 const LessonLink=Mark.create({name:'lessonLink',inclusive:false,addAttributes(){return {href:{default:null}}},parseHTML(){return [{tag:'a[href]',getAttrs:el=>/^(https?:\/\/|mailto:)/i.test((el as HTMLElement).getAttribute('href')||'')?{}:false}]},renderHTML({HTMLAttributes}){return ['a',{href:HTMLAttributes.href,rel:'noopener noreferrer'},0]}});
-export const editorFormatting=[LessonLink,UnderlineMark,SubscriptMark,SuperscriptMark,TextAppearance,ParagraphAppearance,LessonHeadingAppearance,CellAppearance,PageBreak];
+export const editorFormatting=[LessonMathNode,LessonLink,UnderlineMark,SubscriptMark,SuperscriptMark,TextAppearance,ParagraphAppearance,LessonHeadingAppearance,CellAppearance,PageBreak];
 export function setBlock(editor:Editor,attrs:Record<string,unknown>){
  return editor.commands.command(({state,tr,dispatch})=>{
   const {from,to,$from}=state.selection;const positions=new Set<number>();
@@ -99,3 +103,4 @@ export function textMatches(editor:Editor,query:string){
  editor.state.doc.descendants((node,pos)=>{if(!node.isTextblock)return;const value=node.textBetween(0,node.content.size,'','\ufffc').toLowerCase();let start=0;while(start<value.length){const i=value.indexOf(needle,start);if(i<0)break;matches.push({from:pos+1+i,to:pos+1+i+needle.length});start=i+needle.length}});
  return matches;
 }
+

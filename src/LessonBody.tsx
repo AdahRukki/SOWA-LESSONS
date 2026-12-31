@@ -1,3 +1,4 @@
+import {mathSourceHTML} from './lessonMath.mjs';
 import { useEffect, useState, useRef, useMemo } from 'react';
 import { useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -55,7 +56,7 @@ export default function LessonBody({
       TableCell,
       ...editorFormatting,
     ],
-    content: week.content,
+    content: mathSourceHTML(week.content),
     editable: canEdit,
     editorProps: { attributes: { class: 'lesson-body', spellcheck: 'true' } },
     onUpdate: ({ editor }) => {
@@ -149,7 +150,7 @@ export default function LessonBody({
                 return;
               }
               if (dirty && !window.confirm('Replace the edit in this tab with the selected draft?')) return;
-              editor.commands.setContent(d.content, false);
+              editor.commands.setContent(mathSourceHTML(d.content), false);
               setDraft(d.content);
               setNotice('Draft opened. Review it before saving.');
             }}
@@ -219,3 +220,4 @@ export default function LessonBody({
     </section>
   );
 }
+
