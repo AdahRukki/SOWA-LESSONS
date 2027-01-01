@@ -9,7 +9,7 @@ export default function SchemeEditor({storageReady,library,subject,onChange,onBa
  const [term,setTerm]=useState<Term>(initialTerm);
  const [newTitle,setNewTitle]=useState<Record<string,string>>({});
  const [openWeeks,setOpenWeeks]=useState<Record<string,boolean>>({});
- const [weekCount,setWeekCount]=useState(12);
+ const [weekCount,setWeekCount]=useState(10);
  const [error,setError]=useState('');
  const [showImport,setShowImport]=useState(false);
  const [showReview,setShowReview]=useState(false);
@@ -22,6 +22,7 @@ export default function SchemeEditor({storageReady,library,subject,onChange,onBa
  };
  function create(){if(!session){setError('Create an academic session first.');return}
   if(scheme)return;
+  if(!Number.isInteger(weekCount)||weekCount<1||weekCount>24){setError('Enter a whole number of weeks from 1 to 24.');return}
   const made=createScheme(session.id,subject.classId,subject.id,term,weekCount,library);
   onChange({...library,schemes:[...library.schemes,made]});setError('');
  }
@@ -48,9 +49,9 @@ export default function SchemeEditor({storageReady,library,subject,onChange,onBa
  function moveWeek(weekId:string,direction:number){
   edit(s=>{const weeks=[...s.weeks];const index=weeks.findIndex(w=>w.id===weekId),next=index+direction;if(index<0||next<0||next>=weeks.length)return s;[weeks[index],weeks[next]]=[weeks[next],weeks[index]];return {...s,status:'approved',updatedAt:new Date().toISOString(),weeks:weeks.map((w,i)=>({...w,number:i+1}))}});
  }
- return <section className="scheme-editor"><button className="academic-back" type="button" onClick={onBack}>← Subjects</button><h2>{subject.name} — Scheme of Work</h2><p>{session?.label} · {term}</p><div className="scheme-term-tabs">{TERMS.map(t=><button type="button" key={t} className={term===t?'selected':''} onClick={()=>{setTerm(t);setError('')}}>{t}</button>)}</div>
- <button type="button" onClick={()=>setShowImport(v=>!v)}>{showImport?'Hide importer':'Import scheme from CSV / spreadsheet'}</button>
- {showImport&&<SchemeImport library={library} subject={subject} term={term} onChange={onChange} onImported={()=>setShowImport(false)}/>}
+ return <section className="scheme-editor"><button className="academic-back" type="button" onClick={onBack}>← Subjects</button><h2>{subject.name} — Scheme of Work</h2><p>{session?.label} · {term}</p><div className="scheme-term-tabs">{TERMS.map(t=><button type="button" key={t} className={term===t?'selected':''} onClick={()=>{setTerm(t);setNewTitle({});setOpenWeeks({});setError('')}}>{t}</button>)}</div>
+ <button type="button" onClick={()=>setShowImport(v=>!v)}>{showImport?'Hide importer':'Paste or import scheme'}</button>
+ {showImport&&<SchemeImport key={term} library={library} subject={subject} term={term} onChange={onChange} onImported={()=>setShowImport(false)}/>}
  {!scheme?<div className="academic-empty"><h3>No scheme created for {term}</h3><label>Number of weeks <input type="number" min={1} max={24} value={weekCount} onChange={e=>setWeekCount(Number(e.target.value))}/></label><button type="button" onClick={create}>Create {term} Scheme</button></div>:<>
  <div className="scheme-generation"><button type="button" disabled={!storageReady} onClick={()=>onGenerate(scheme,subject)}>Create lesson notes from these topics</button><small>Creates a new editable document. Existing lesson notes are never replaced.</small></div><p className="scheme-progress">{scheme.weeks.length} weeks · {scheme.weeks.reduce((n,w)=>n+w.topics.length,0)} topics · Status: {scheme.status}</p>
  <div className="scheme-review"><button type="button" onClick={()=>setShowReview(v=>!v)}>{showReview?'Hide':'Show'} optional quality checks ({findings.length})</button>{showReview&&<div className="scheme-findings">{!findings.length?<p>No problems detected.</p>:findings.map((f,i)=><p key={i}><strong>{f.level.toUpperCase()}{f.week?' · Week '+f.week:''}:</strong> {f.message}</p>)}</div>}</div>
