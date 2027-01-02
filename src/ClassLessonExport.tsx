@@ -28,15 +28,15 @@ export default function ClassLessonExport({library,classId,className,projects,in
   setBusy(true);setMessage('');setError(false);
   try{
    const prepared=await prepareGroups(selected,setMessage);
-   if(format==='pdf'){const {downloadClassPdf}=await import('./pdfExport');await downloadClassPdf({className,session:session.label,term,subjects:prepared}, {...DEFAULT_SETTINGS,showGuide:includeGuide,showTOC:true},includeSchemes);setMessage('PDF downloaded.');return}
-   const {downloadClassDocx}=await import('./docxExport');const result=await downloadClassDocx({className,session:session.label,term,subjects:prepared}, {...DEFAULT_SETTINGS,showGuide:includeGuide,showTOC:true},includeSchemes);
+   if(format==='pdf'){const {downloadClassPdf}=await import('./pdfExport');await downloadClassPdf({className,session:session.label,term,subjects:prepared}, {...DEFAULT_SETTINGS,showGuide:includeGuide,showTOC:true},includeSchemes,setMessage);setMessage('PDF downloaded.');return}
+   const {downloadClassDocx}=await import('./docxExport');const result=await downloadClassDocx({className,session:session.label,term,subjects:prepared}, {...DEFAULT_SETTINGS,showGuide:includeGuide,showTOC:true},includeSchemes,setMessage);
    setMessage('Word file generated. '+result.warnings.join(' '));
   }catch(e){setError(true);setMessage('Download failed: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}
  }
  return <section className="class-export-panel">
  <button type="button" className="class-export-launch" disabled={!storageReady} aria-expanded={open} onClick={()=>setOpen(v=>!v)}><Download size={18}/> {open?'Close class export':'Download class lesson notes'}</button>
  {open&&<div className="class-export-body">
- <h2>Export {className} lesson notes</h2><p>Choose the subjects to combine into one document. Includes a cover, table of contents and continuous page numbers.</p>
+ <h2>Export {className} lesson notes</h2><p>Choose the subjects to combine into one document. Includes a cover, separate contents pages for each subject and continuous page numbers.</p>
  <fieldset disabled={busy}><legend>Academic period</legend><div className="class-export-fields"><label>Session<select value={sessionId} onChange={e=>{setSessionId(e.target.value);setSelection(null);setMessage('')}}>{library.sessions.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label><label>Term<select value={term} onChange={e=>{setTerm(e.target.value as Term);setSelection(null);setMessage('')}}>{TERMS.map(t=><option key={t}>{t}</option>)}</select></label></div></fieldset>
  <fieldset disabled={busy}><legend>Subjects</legend><div className="class-export-select"><button type="button" onClick={()=>{setSelection(null);setMessage('')}}>Select all available</button><button type="button" onClick={()=>{setSelection([]);setMessage('')}}>Clear selection</button><span>{selected.length} selected · {weeks} saved weeks</span></div>
  <div className="class-export-subjects">{groups.map(group=><label key={group.id} className={!group.projects.length?'class-export-unavailable':''}><input type="checkbox" checked={selected.some(g=>g.id===group.id)} disabled={!group.projects.length} onChange={e=>toggle(group.id,e.target.checked)}/><span><strong>{group.name}</strong><small>{group.projects.length?group.projects.reduce((n,p)=>n+(p.weekCount??p.weeks.length),0)+' weeks'+(group.projects.length>1?' across '+group.projects.length+' projects':''):'No saved lesson notes'}</small></span></label>)}</div>

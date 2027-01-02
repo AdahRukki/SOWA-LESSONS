@@ -80,6 +80,12 @@ async function setup(t,role,failures={},init){
     if(path==='/api/catalogue/workspace'&&workspace)return result(200,envelope({...workspace,
       projects:workspace.projects.map(({weeks,schemeSnapshot,...p})=>({...p,weekCount:weeks?.length}))}));
     if(path.startsWith('/api/schemes/'))return result(200,envelope(curriculum.schemes.find(s=>s.id===decodeURIComponent(key))));
+    if(path==='/api/lessons/export-batch'){
+      const ids=url.searchParams.getAll('ids');
+      const projects=ids.map(id=>workspace.projects.find(p=>p.id===id));
+      if(projects.some(p=>!p))return result(404,{});
+      return result(200,envelope(projects.map(exportProject)));
+    }
     if(path.startsWith('/api/lessons/')){
       const [,,,pid,action,wid,history]=path.split('/').map(decodeURIComponent);
       const p=workspace.projects.find(p=>p.id===pid);
@@ -523,6 +529,34 @@ test('combined Word and PDF exports load only checked projects and recover from 
  assert.match((await pdf).suggestedFilename(),/\.pdf$/);
  assert.deepEqual(lessonUrls(urls),Array(3).fill('/api/lessons/p/export'));
  assert.equal(writes.length,0);
+});
+
+test('multi-subject exports use a single batch and separate contents pages',async t=>{
+ const {page,start,responder,urls}=await setup(t,'admin');
+ const chemistry=library.subjects.find(s=>s.classId==='ss-1'&&s.name.toLowerCase()==='chemistry');
+ responder.documents.workspace={...workspace,projects:[project,
+  {...project,id:'chem',subjectId:chemistry.id,subject:'Chemistry',name:'SS 1 Chemistry',weeks:[{id:'chem-w',title:'Atoms',content:'<p>Atomic particles</p>'}]}]};
+ await start();
+ await biologyCard(page);
+ await button(page,'Download class lesson notes').click();
+ await page.locator('.class-export-body .class-export-fields select').last().selectOption(term);
+ await waitForText(page,'2 selected · 2 saved weeks');
+ const word=page.waitForEvent('download',{timeout:30000});
+ await button(page,'Download combined Word (.docx)').click();
+ const {unzipSync,strFromU8}=await import('fflate');
+ const xml=strFromU8(unzipSync(new Uint8Array(await readFile(await (await word).path())))['word/document.xml']);
+ const tocParagraphs=xml.match(/<w:p>[^]*?<\/w:p>/g).filter(p=>p.includes('Table of Contents —'));
+ assert.equal(tocParagraphs.length,2);
+ assert.ok(tocParagraphs[0].includes('Biology')&&tocParagraphs[1].includes('Chemistry'));
+ assert.ok(tocParagraphs.every(p=>p.includes('w:pageBreakBefore')));
+ assert.equal((xml.match(/PAGEREF SowaEntry/g)||[]).length,4);
+ const pdf=page.waitForEvent('download',{timeout:30000});
+ await button(page,'Download PDF').click();
+ const {PDFDocument}=await import('pdf-lib');
+ const result=await PDFDocument.load(await readFile(await (await pdf).path()));
+ // Cover, two contents pages, two subject dividers and two lesson pages.
+ assert.equal(result.getPageCount(),7);
+ assert.deepEqual(lessonUrls(urls),Array(2).fill('/api/lessons/export-batch'));
 });
 
 test('an edited linked heading preserves other curriculum schemes and all unseen weeks',async t=>{

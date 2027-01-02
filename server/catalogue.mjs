@@ -193,6 +193,20 @@ export function installCatalogue(app, pool) {
     });
   }
   read('/api/schemes/:schemeId', schemeSql, (s) => s);
+  // Bound response size and scan the workspace once for each small batch.
+  app.get('/api/lessons/export-batch', async (req, res) => {
+    const ids = Array.isArray(req.query.ids) ? req.query.ids : [req.query.ids];
+    if (ids.length < 1 || ids.length > 3 || ids.some(id => typeof id !== 'string' || !id || id.length > 128) || new Set(ids).size !== ids.length)
+      return res.sendStatus(400);
+    const { rows } = await timedQuery(pool, req, res, 'export-batch',
+      `SELECT revision, p AS value FROM studio_documents
+      CROSS JOIN LATERAL jsonb_array_elements(value->'projects') p
+      WHERE key='workspace' AND p->>'id'=ANY($1::text[])`, [ids]);
+    const byId = new Map(rows.map(row => [row.value.id, row]));
+    if (rows.length !== byId.size) return res.sendStatus(409);
+    if (ids.some(id => !byId.has(id))) return res.sendStatus(404);
+    await sendDocument(req, res, JSON.stringify({ revision: rows[0].revision, value: ids.map(id => exportProject(byId.get(id).value)) }));
+  });
   read('/api/lessons/:projectId', projectSql, projectIndex);
   read('/api/lessons/:projectId/full', projectSql, (p) => p);
   read('/api/lessons/:projectId/export', projectSql, exportProject);

@@ -50,8 +50,8 @@ export async function readWorkspaceIndex<T>(signal: AbortSignal): Promise<Stored
   return adoptWorkspace(data);
 }
 
-function detail<T>(path: string, signal: AbortSignal | undefined, decode: (value: any) => T) {
-  return studioRequest(path, { signal }, 45000, (response) => {
+function detail<T>(path: string, signal: AbortSignal | undefined, decode: (value: any) => T, timeout = 45000) {
+  return studioRequest(path, { signal }, timeout, (response) => {
     if (!Number.isSafeInteger(response?.revision) || response.revision < 1 || !response.value) throw invalidData();
     return decode(response.value);
   });
@@ -194,26 +194,33 @@ export async function prepareWeeks<T extends ClassExportProject>(
   return { ...project, weeks };
 }
 export async function prepareGroups(groups: SubjectExportGroup[], progress: (s: string) => void) {
-  const result: SubjectExportGroup[] = [];
-  const count = groups.reduce((n, g) => n + g.projects.length, 0);
-  let current = 0;
-  for (const group of groups) {
-    const projects: ClassExportProject[] = [];
-    for (const p of group.projects) {
-      progress('Loading lesson document ' + ++current + ' of ' + count + '…');
-      const full = await readProject<ClassExportProject>(p.id, undefined, 'export');
-      if (
-        !full.weeks.length ||
-        full.weeks.length !== (p.weekCount ?? p.weeks.length) ||
-        p.term !== full.term ||
-        p.classId !== full.classId ||
-        p.subjectId !== full.subjectId ||
-        p.sessionId !== full.sessionId
-      )
+  const selected = groups.flatMap(g => g.projects);
+  const loaded = new Map<string, ClassExportProject>();
+  // One request and one database scan for up to three subjects, rather than
+  // downloading the entire workspace or firing many large responses at once.
+  for (let i = 0; i < selected.length; i += 3) {
+    const batch = selected.slice(i, i + 3);
+    const ids = batch.map(p => p.id);
+    progress('Loading lesson documents ' + (i + 1) + '–' + (i + batch.length) + ' of ' + selected.length + '…');
+    const full = ids.length === 1
+      ? [await readProject<ClassExportProject>(ids[0], undefined, 'export')]
+      : await detail<ClassExportProject[]>('/api/lessons/export-batch?' + new URLSearchParams(ids.map(id => ['ids', id])), undefined, (value) => {
+        if (!Array.isArray(value) || value.length !== ids.length) throw invalidData();
+        for (const [j, p] of value.entries()) {
+          if (!p || p.id !== ids[j] || !Array.isArray(p.weeks) || p.weekCount !== undefined) throw invalidData();
+          validateWorkspace({ projects: [p], selected: p.id, updatedAt: '' });
+        }
+        return value;
+      }, 90000);
+    for (const [j, p] of batch.entries()) {
+      const item = full[j];
+      if (!item.weeks.length || item.weeks.length !== (p.weekCount ?? p.weeks.length) ||
+          p.term !== item.term || p.classId !== item.classId ||
+          p.subjectId !== item.subjectId || p.sessionId !== item.sessionId)
         throw Error('A selected lesson has changed. Refresh the list before downloading.');
-      projects.push(full);
+      loaded.set(p.id, item);
     }
-    result.push({ ...group, projects });
   }
-  return result;
+  progress('Lesson documents loaded. Preparing export…');
+  return groups.map(group => ({ ...group, projects: group.projects.map(p => loaded.get(p.id)!) }));
 }

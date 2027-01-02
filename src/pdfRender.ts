@@ -33,10 +33,11 @@ export async function renderPdfPage(doc:Awaited<ReturnType<typeof openPdf>>,inde
 export async function wordPdfImages(data:ImportedPdf){
  const doc=await openPdf(data.source);
  try{
-  const result:{src:string;ratio:number}[]=[];
+  const result:{data:Uint8Array;ratio:number}[]=[];
   for(const page of data.pages){
    const canvas=await renderPdfPage(doc,page,300);
-   result.push({src:canvas.toDataURL('image/png'),ratio:canvas.width/canvas.height});
+   const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(Error('Could not encode original PDF page.')),'image/png'));
+   result.push({data:new Uint8Array(await blob.arrayBuffer()),ratio:canvas.width/canvas.height});
    canvas.width=0;canvas.height=0;
   }
   return result;

@@ -10,7 +10,9 @@ export const isPdfFile=(file:File)=>file.type==='application/pdf'||/\.pdf$/i.tes
 export const hasImportedPdf=(html:string)=>html.includes('data-sowa-pdf');
 export function pdfBytes(source:string):Uint8Array<ArrayBuffer>{
  if(!source||source.length>Math.ceil(MAX_PDF_BYTES/3)*4||!(/^[A-Za-z0-9+/]+={0,2}$/).test(source))throw Error('Invalid or oversized original PDF.');
- return Uint8Array.from(atob(source),c=>c.charCodeAt(0));
+ const binary=atob(source),bytes=new Uint8Array(binary.length);
+ for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+ return bytes;
 }
 export function pdfAttrs(el:Element):ImportedPdf{
  const source=el.getAttribute('data-pdf-source')||'';

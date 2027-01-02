@@ -6,9 +6,10 @@ import {GuidePrint,type PageSettings,type PrintableWeek} from './DocumentSetting
 import {countColumns,lessonContext,lessonHeading,paperGeometry,paperVariables,type LessonDocument} from './paperLayout';
 import {drawColumns} from './pdfPage';
 import './lessonPaper.css';
-import {PDF_SELECTOR,pdfAttrs,pdfBytes,selectedPdfBytes,downloadPdfBytes,type ImportedPdf} from './pdfImport';
+import {PDF_SELECTOR,hasImportedPdf,pdfAttrs,pdfBytes,selectedPdfBytes,downloadPdfBytes,type ImportedPdf} from './pdfImport';
 
 type Section={title:string;context:string;body:string;inContents?:boolean};
+type ContentsGroup={title:string;sections:Section[]};
 type Progress=(text:string)=>void;
 type Segment={html:string}|{pdf:ImportedPdf};
 function segments(html:string):Segment[]{
@@ -56,7 +57,7 @@ function contentsBody(entries:{section:Section;page:number}[]){
   return renderToStaticMarkup(<table><colgroup><col style={{width:'85%'}}/><col style={{width:'15%'}}/></colgroup><tbody>{entries.map(({section,page},i)=><tr key={i}><td>{section.context&&<small>{section.context}<br/></small>}{section.title}</td><td style={{textAlign:'right'}}>{page}</td></tr>)}</tbody></table>);
 }
 
-async function writePdf(name:string,sections:Section[],settings:PageSettings,contents:boolean,progress?:Progress){
+async function writePdf(name:string,sections:Section[],settings:PageSettings,contents:boolean,progress?:Progress,groups?:ContentsGroup[]){
   if(!sections.length)throw Error('Select at least one lesson.');
   // An unmodified single PDF-only week can be returned byte-for-byte.
   if(!contents&&sections.length===1){
@@ -99,13 +100,13 @@ async function writePdf(name:string,sections:Section[],settings:PageSettings,con
     return first;
   }
   async function append(section:Section){
-    const parts=segments(section.body);
-    if(!parts.some(part=>'pdf' in part)){
+    if(!hasImportedPdf(section.body)){
       const count=await layout(section);
       const start=reserve(count,section.context);
       await drawColumns(pdf,flow,g,start,count);
       return start;
     }
+    const parts=segments(section.body);
     const first=pageCount+1;
     let firstText=true;
     for(const part of parts){
@@ -122,13 +123,15 @@ async function writePdf(name:string,sections:Section[],settings:PageSettings,con
     return first;
   }
   try{
-    let tocStart=0,tocLength=0;
-    const entries=sections.filter(s=>s.inContents).map(section=>({section,page:0}));
+    const tables=(groups??[{title:'Contents',sections}]).map(group=>({
+      title:group.title,entries:group.sections.filter(s=>s.inContents).map(section=>({section,page:0})),start:0,length:0
+    })).filter(table=>table.entries.length);
+    progress?.('Preparing cover and contents…');
     if(contents){
       await append({title:name,context:'',body:renderToStaticMarkup(<><p>SEAT OF WISDOM ACADEMY</p><img src="/assets/sowa-logo.png" alt="School crest" style={{width:'30%'}}/></>)});
-      if(settings.showTOC&&entries.length){
-        tocLength=await layout({title:'Contents',context:'',body:contentsBody(entries)});
-        tocStart=reserve(tocLength,'Contents');
+      if(settings.showTOC)for(const table of tables){
+        table.length=await layout({title:table.title,context:'',body:contentsBody(table.entries)});
+        table.start=reserve(table.length,table.title);
       }
     }
     const starts=new Map<Section,number>();
@@ -138,11 +141,13 @@ async function writePdf(name:string,sections:Section[],settings:PageSettings,con
       // Allow the browser to update progress, including for large combined books.
       await new Promise(resolve=>setTimeout(resolve,0));
     }
-    if(tocStart){
-      for(const entry of entries)entry.page=starts.get(entry.section)!;
-      const n=await layout({title:'Contents',context:'',body:contentsBody(entries)});
-      if(n!==tocLength)throw Error('Contents pagination changed. Retry the download.');
-      await drawColumns(pdf,flow,g,tocStart,n);
+    progress?.('Adding contents and page numbers…');
+    for(const table of tables){
+      if(!table.start)continue;
+      for(const entry of table.entries)entry.page=starts.get(entry.section)!;
+      const n=await layout({title:table.title,context:'',body:contentsBody(table.entries)});
+      if(n!==table.length)throw Error('Contents pagination changed. Retry the download.');
+      await drawColumns(pdf,flow,g,table.start,n);
     }
     for(let p=1;p<=pageCount;p++){
       if(imported.has(p))continue;
@@ -167,7 +172,10 @@ async function writePdf(name:string,sections:Section[],settings:PageSettings,con
         refs.push({position,index:entry.index});originals.set(entry.data.source,refs);
       }
       const copiedOriginals=new Map<number,Awaited<ReturnType<typeof output.copyPages>>[number]>();
+      let copiedCount=0;
       for(const [encoded,refs] of originals){
+        progress?.('Combining original PDF '+(++copiedCount)+' of '+originals.size+'…');
+        await new Promise(resolve=>setTimeout(resolve,0));
         const source=await PDFDocument.load(pdfBytes(encoded));
         if(refs.some(ref=>ref.index>=source.getPageCount()))throw Error('An original PDF page is missing. Nothing was downloaded.');
         const copied=await output.copyPages(source,refs.map(ref=>ref.index));
@@ -182,8 +190,14 @@ async function writePdf(name:string,sections:Section[],settings:PageSettings,con
         if(!entry){output.addPage(ordinaryPages[normalIndex++]);continue}
         output.addPage(copiedOriginals.get(p)!);
       }
+      progress?.('Finalising PDF…');
+      await new Promise(resolve=>setTimeout(resolve,0));
       downloadPdfBytes(new Uint8Array(await output.save()),safeName+'.pdf');
-    }else pdf.save(safeName+'.pdf');
+    }else {
+      progress?.('Finalising PDF…');
+      await new Promise(resolve=>setTimeout(resolve,0));
+      pdf.save(safeName+'.pdf');
+    }
     return pageCount;
   }finally{host.remove()}
 }
@@ -195,11 +209,13 @@ export function downloadProjectPdf(project:LessonDocument,settings:PageSettings,
   return writePdf(project.name,subjectSections(project,settings,true),settings,true,progress);
 }
 export function downloadClassPdf(input:ClassExportDocument,settings:PageSettings,schemes=false,progress?:Progress){
-  const sections:Section[]=[];
+  const sections:Section[]=[],groups:ContentsGroup[]=[];
   for(const group of input.subjects){
     if(!group.projects.some(p=>p.weeks.length))continue;
+    const start=sections.length;
     sections.push({title:group.name,context:[input.className,input.term,input.session].join(' · '),body:'',inContents:true});
     for(const project of group.projects)sections.push(...subjectSections(project,settings,schemes));
+    groups.push({title:"Contents — "+group.name,sections:sections.slice(start)});
   }
-  return writePdf([input.className,input.term,input.session,'Lesson notes'].join(' - '),sections,settings,true,progress);
+  return writePdf([input.className,input.term,input.session,'Lesson notes'].join(' - '),sections,settings,true,progress,groups);
 }

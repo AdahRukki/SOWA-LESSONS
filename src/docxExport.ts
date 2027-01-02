@@ -1,4 +1,4 @@
-import {ExternalHyperlink,Document,Packer,Paragraph,TextRun,HeadingLevel,Table,TableRow,TableCell,WidthType,TableOfContents,AlignmentType,Header,Footer,PageNumber,ImageRun,BorderStyle,VerticalAlign} from 'docx';
+import {ExternalHyperlink,Document,Packer,Paragraph,TextRun,HeadingLevel,Table,TableRow,TableCell,WidthType,TableOfContents,AlignmentType,Header,Footer,PageNumber,ImageRun,BorderStyle,VerticalAlign,Bookmark,SimpleField,TabStopType,LeaderType,Tab} from 'docx';
 import {PDF_SELECTOR,pdfAttrs,hasImportedPdf} from './pdfImport';
 import type {PageSettings,PrintableWeek} from './DocumentSettings';
 import type {SubjectExportGroup} from './classExportSelection';
@@ -35,13 +35,13 @@ function paragraphStyle(el:HTMLElement){
  const line=parseFloat(el.style.lineHeight);const margin=parseFloat(el.style.marginLeft);
  return {alignment,spacing:Number.isFinite(line)&&line>=1&&line<=3?{line:Math.round(line*240)}:undefined,indent:Number.isFinite(margin)&&margin>0?{left:Math.round(margin*15)}:undefined};
 }
-function imageData(src:string):{data:Uint8Array;type:'png'|'jpg'|'gif'}|null{const match=/^data:image\/(png|jpeg|jpg|gif);base64,([\s\S]+)$/i.exec(src);if(!match)return null;try{const binary=atob(match[2]);const bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));return {data:bytes,type:match[1].toLowerCase()==='jpeg'?'jpg':match[1].toLowerCase() as 'png'|'jpg'|'gif'}}catch{return null}}
+function imageData(src:string):{data:Uint8Array;type:'png'|'jpg'|'gif'}|null{const match=/^data:image\/(png|jpeg|jpg|gif);base64,([\s\S]+)$/i.exec(src);if(!match)return null;try{const binary=atob(match[2]);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return {data:bytes,type:match[1].toLowerCase()==='jpeg'?'jpg':match[1].toLowerCase() as 'png'|'jpg'|'gif'}}catch{return null}}
 function imageRatio(data:Uint8Array,type:'png'|'jpg'|'gif'){
  const view=new DataView(data.buffer,data.byteOffset,data.byteLength);
  try{if(type==='png'&&data.length>=24)return view.getUint32(16)/view.getUint32(20);if(type==='gif'&&data.length>=10)return view.getUint16(6,true)/view.getUint16(8,true);if(type==='jpg'){let p=2;while(p+9<data.length){if(data[p]!==255){p++;continue}const marker=data[p+1];if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker))return view.getUint16(p+7)/view.getUint16(p+5);if(marker===217||marker===218)break;const n=view.getUint16(p+2);if(n<2)break;p+=2+n}}}catch{}return 1.5;
 }
-function imageParagraph(el:HTMLElement,img:HTMLElement){
- const data=imageData(img.getAttribute('src')||'');if(!data)return new Paragraph({text:'[Image unavailable in Word export]'});
+function imageParagraph(el:HTMLElement,img:HTMLElement,original?:Uint8Array){
+ const data=original?{data:original,type:'png' as const}:imageData(img.getAttribute('src')||'');if(!data)return new Paragraph({text:'[Image unavailable in Word export]'});
  const scale=Math.min(100,Math.max(20,Number(el.getAttribute('data-width')||img.getAttribute('data-width'))||70))/100;
  const ratio=imageRatio(data.data,data.type)||1.5;const width=Math.max(1,Math.round(Math.min(470*scale,550*ratio)));const height=Math.max(1,Math.round(width/ratio));
  const a=el.getAttribute('data-alignment')||img.getAttribute('data-alignment');
@@ -57,25 +57,25 @@ function wordCell(cell:HTMLElement){
 }
 async function htmlBlocks(html:string,weekNumber:number,headingOffset=0):Promise<Array<Paragraph|Table>>{
  // Word cannot contain native PDF pages. Rasterize on export only, using lossless PNG.
- const parsed=new DOMParser().parseFromString(html,'text/html');
+ const parsed=new DOMParser().parseFromString('<div>'+html+'</div>','text/html');
+ const originalImages=new Map<HTMLElement,Uint8Array>();
  if(parsed.querySelector(PDF_SELECTOR)){
   const {wordPdfImages}=await import('./pdfRender');
   for(const el of Array.from(parsed.querySelectorAll(PDF_SELECTOR))){
    const images=await wordPdfImages(pdfAttrs(el)),fragment=parsed.createDocumentFragment();
    for(const page of images){
-    const img=parsed.createElement('img');img.src=page.src;img.setAttribute('data-width','100');img.setAttribute('data-alignment','center');img.setAttribute('data-original-pdf-page','true');fragment.append(img);
+    const img=parsed.createElement('img');originalImages.set(img,page.data);img.setAttribute('data-width','100');img.setAttribute('data-alignment','center');img.setAttribute('data-original-pdf-page','true');fragment.append(img);
    }
    el.replaceWith(fragment);
   }
-  html=parsed.body.innerHTML;
  }
- const root=new DOMParser().parseFromString('<div>'+html+'</div>','text/html').body.firstElementChild;if(!root)return [];
+ const root=parsed.body.firstElementChild;if(!root)return [];
  const out:Array<Paragraph|Table>=[];let figureNumber=0;
  function visit(element:HTMLElement,depth=0){
   const tag=element.tagName.toLowerCase();
   if(element.hasAttribute('data-page-break')){out.push(new Paragraph({pageBreakBefore:true}));return}
   if(tag==='figure'){figureNumber++;const img=element.querySelector('img');if(img)out.push(imageParagraph(element,img));else out.push(new Paragraph({text:'[Image unavailable in Word export]'}));const caption=(element.querySelector('figcaption')?.textContent||img?.getAttribute('alt')||'Illustration').replace(/^Figure\s+\d+(?:\.\d+)?\s*[:.\-–]?\s*/i,'');out.push(new Paragraph({children:[run('Figure '+weekNumber+'.'+figureNumber+': '+caption,true)],alignment:AlignmentType.CENTER}));return}
-  if(tag==='img'){out.push(imageParagraph(element,element));return}
+  if(tag==='img'){out.push(imageParagraph(element,element,originalImages.get(element)));return}
   if(tag==='hr'){out.push(new Paragraph({border:{bottom:{style:BorderStyle.SINGLE,size:6,color:'777777'}}}));return}
   if(tag==='table'){const rows=Array.from(element.querySelectorAll(':scope > tbody > tr, :scope > thead > tr, :scope > tfoot > tr, :scope > tr')).map(tr=>new TableRow({children:Array.from(tr.children).filter((c):c is HTMLElement=>c instanceof HTMLElement).map(wordCell)}));if(rows.length)out.push(new Table({rows,width:{size:100,type:WidthType.PERCENTAGE}}));return}
   if(tag==='ul'||tag==='ol'){Array.from(element.children).forEach((li,i)=>{const content=Array.from(li.children).filter(c=>!['UL','OL'].includes(c.tagName));const prefix=tag==='ol'?String(i+1)+'. ':'• ';out.push(new Paragraph({children:[run(prefix),...content.length?content.flatMap(c=>inline(c)):Array.from(li.childNodes).filter(n=>!(n instanceof HTMLElement&&['UL','OL'].includes(n.tagName))).flatMap(n=>inline(n))],...paragraphStyle(li as HTMLElement),indent:{left:depth*300}}));Array.from(li.children).filter((c):c is HTMLElement=>c instanceof HTMLElement&&['UL','OL'].includes(c.tagName)).forEach(c=>visit(c,depth+1))});return}
@@ -100,10 +100,10 @@ export async function downloadDocx(project:ExportProject,settings:PageSettings):
 }
 
 export type ClassExportDocument={className:string;session:string;term:string;subjects:SubjectExportGroup[];groupBy?:'subject'|'class'};
-export async function downloadClassDocx(input:ClassExportDocument,settings:PageSettings,includeSchemes=false):Promise<{warnings:string[]}>{
+export async function downloadClassDocx(input:ClassExportDocument,settings:PageSettings,includeSchemes=false,progress?:(message:string)=>void):Promise<{warnings:string[]}>{
  const subjects=input.subjects.filter(g=>g.projects.some(p=>p.weeks.length));
  if(!subjects.length)throw Error('Select at least one '+(input.groupBy==='class'?'class':'subject')+' with saved lesson notes.');
- const warnings=['In Microsoft Word, right-click the table of contents and choose Update Field → Update entire table to calculate final page numbers.'];
+ const warnings=settings.showTOC?['In Microsoft Word, press Ctrl+A then F9 to update the contents page numbers.']:[];
  const [short,long]=sizes[settings.paper],landscape=settings.orientation==='landscape';
  const width=mm(landscape?long:short),height=mm(landscape?short:long),margin=mm(settings.marginMm);
  let logoBytes:Uint8Array|undefined;try{const response=await fetch('/assets/sowa-logo.png');if(response.ok)logoBytes=new Uint8Array(await response.arrayBuffer())}catch{}
@@ -112,22 +112,37 @@ export async function downloadClassDocx(input:ClassExportDocument,settings:PageS
  const children:Array<Paragraph|Table|TableOfContents>=[
   ...(logoBytes?[new Paragraph({children:[new ImageRun({data:logoBytes,type:'png',transformation:{width:132,height:133}})],alignment:AlignmentType.CENTER,spacing:{after:280}})]:[]),
   center('SEAT OF WISDOM ACADEMY, ASABA',HeadingLevel.TITLE),center(input.className+' Lesson Notes',HeadingLevel.TITLE),center(input.session+' Academic Session'),center(input.term),center(subjects.length+(input.groupBy==='class'?' Selected Classes':' Selected Subjects')),
-  new Paragraph({text:'Table of Contents',heading:HeadingLevel.TITLE,pageBreakBefore:true}),
-  new TableOfContents('Contents',{hyperlink:true,headingStyleRange:'1-2'})
  ];
+ // Use individually bookmarked headings and Word PAGEREF fields so each
+ // subject/class has an independent contents page with continuous numbering.
+ const contents:Array<Paragraph>=[];
+ let serial=0,completed=0;
+ const total=subjects.reduce((n,g)=>n+g.projects.reduce((m,p)=>m+p.weeks.length,0),0);
+ const heading=(title:string,level:typeof HeadingLevel.HEADING_1|typeof HeadingLevel.HEADING_2,pageBreakBefore=false,indent=0)=>{
+  const id='SowaEntry'+(++serial);
+  if(settings.showTOC)contents.push(new Paragraph({
+   children:[run(title),new TextRun({children:[new Tab()]}),new SimpleField('PAGEREF '+id+' \\h','—')],
+   indent:{left:indent},tabStops:[{type:TabStopType.RIGHT,position:width-2*margin,leader:LeaderType.DOT}],
+  }));
+  return new Paragraph({children:[new Bookmark({id,children:[run(title)]})],heading:level,pageBreakBefore});
+ };
  let containsImages=false;
+ progress?.('Preparing Word document…');
  for(const subject of subjects){
-  children.push(new Paragraph({text:subject.name,heading:HeadingLevel.HEADING_1,pageBreakBefore:true}));
+  if(settings.showTOC)contents.push(new Paragraph({text:'Table of Contents — '+subject.name,heading:HeadingLevel.TITLE,pageBreakBefore:true}));
+  children.push(heading(subject.name,HeadingLevel.HEADING_1,true));
   const projects=subject.projects.filter(p=>p.weeks.length);
   for(const [index,project] of projects.entries()){
    if(projects.length>1)children.push(new Paragraph({children:[run(project.name,true)],spacing:{before:200,after:160},pageBreakBefore:index>0}));
    if(includeSchemes&&project.schemeSnapshot?.length){
-    children.push(new Paragraph({text:'Scheme of Work',heading:HeadingLevel.HEADING_2}));
+    children.push(heading('Scheme of Work',HeadingLevel.HEADING_2,false,240));
     children.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},rows:[new TableRow({children:['Week','Topic','Content'].map(label=>new TableCell({children:[new Paragraph({children:[run(label,true)]})]}))}),...project.schemeSnapshot.map(row=>new TableRow({children:[String(row.week),row.topic,row.content].map(value=>new TableCell({children:[new Paragraph({text:value})]}))}))]}));
    }
    for(const [i,week] of project.weeks.entries()){
     const number=week.weekNumber??i+1;
-    children.push(new Paragraph({text:'Week '+number+': '+week.title,heading:HeadingLevel.HEADING_2,pageBreakBefore:i>0}));
+    progress?.('Preparing Word lesson '+(++completed)+' of '+total+'…');
+    await new Promise(resolve=>setTimeout(resolve,0));
+    children.push(heading('Week '+number+': '+week.title,HeadingLevel.HEADING_2,i>0,240));
     if(settings.showGuide)children.push(...guideBlocks(week.plan,true));
     children.push(new Paragraph({text:'Detailed Lesson Content',heading:HeadingLevel.HEADING_3}));
     children.push(...await htmlBlocks(week.content,number,2));if(hasImportedPdf(week.content)&&!warnings.some(w=>w.startsWith('Imported PDF pages')))warnings.push('Imported PDF pages in Word are high-resolution PNG images. Download PDF for original vector quality.');
@@ -135,6 +150,9 @@ export async function downloadClassDocx(input:ClassExportDocument,settings:PageS
    }
   }
  }
+ children.splice(logoBytes?6:5,0,...contents);
+ progress?.('Finalising Word document…');
+ await new Promise(resolve=>setTimeout(resolve,0));
  const doc=new Document({creator:'SOWA Lessons',title,features:{updateFields:true},styles:{default:{document:{run:{font:settings.fontFamily,size:Math.round(settings.fontSize*2)},paragraph:{spacing:{line:Math.round(settings.lineSpacing*240)}}}}},sections:[{properties:{page:{size:{width,height},margin:{top:margin,right:margin,bottom:margin,left:margin}}},headers:{default:new Header({children:[new Paragraph({children:[...(logoBytes?[new ImageRun({data:logoBytes,type:'png',transformation:{width:25,height:25}})]:[]),run('  SEAT OF WISDOM ACADEMY · '+input.className+' · '+input.term)],alignment:AlignmentType.RIGHT})]})},footers:{default:new Footer({children:[new Paragraph({children:[run('Page '),new TextRun({children:[PageNumber.CURRENT]})],alignment:AlignmentType.CENTER})]})},children}]});
  const blob=await Packer.toBlob(doc);const a=document.createElement('a');const url=URL.createObjectURL(blob);a.href=url;a.download=clean(title).replace(/[^a-z0-9 -]/gi,'').replace(/\s+/g,'-')+'.docx';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
  if(containsImages)warnings.push('Inspect image proportions and positioning in the downloaded document.');

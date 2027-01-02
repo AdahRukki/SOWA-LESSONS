@@ -6,6 +6,7 @@ import {
   lessonDetail,
   exportProject,
   incompleteProject,
+  installCatalogue,
 } from '../server/catalogue.mjs';
 
 const revisions = [1, 2, 3].map((i) => ({ at: '2026-12-0' + i, content: 'private revision ' + i }));
@@ -70,4 +71,34 @@ test('unknown or cross-project references cannot insert partial projects or eras
     409,
   );
   assert.equal(applyReferencedChanges(source, [null]).status, 400);
+});
+
+test('batch export is bounded, returns selected projects in order and rejects missing or duplicate IDs', async () => {
+  const routes = new Map();
+  const other = {...project, id:'chemistry'};
+  let calls = 0;
+  let rows = [project,other].map(value=>({revision:2,value}));
+  installCatalogue({get:(path,handler)=>routes.set(path,handler)},{
+    async query(sql,params){
+      calls++;
+      assert.match(sql,/ANY/);
+      assert.deepEqual(params,[['chemistry','biology']]);
+      return {rows};
+    },
+  });
+  async function request(ids){
+    const res = {status:200,type(){return this},vary(){return this},send(body){this.body=JSON.parse(body);return this},sendStatus(status){this.status=status;return this}};
+    await routes.get('/api/lessons/export-batch')({query:{ids},get:()=>undefined},res);
+    return res;
+  }
+  const result = await request(['chemistry','biology']);
+  assert.equal(result.status,200);
+  assert.deepEqual(result.body.value,JSON.parse(JSON.stringify([exportProject(other),exportProject(project)])));
+  assert.equal((await request(['a','a'])).status,400);
+  assert.equal((await request(['a','b','c','d'])).status,400);
+  assert.equal(calls,1);
+  rows=rows.slice(0,1);
+  assert.equal((await request(['chemistry','biology'])).status,404);
+  rows=[rows[0],rows[0]];
+  assert.equal((await request(['chemistry','biology'])).status,409);
 });
