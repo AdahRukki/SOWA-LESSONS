@@ -364,8 +364,8 @@
 .print-scheme h2{font-size:17pt;margin:0 0 14px}
 .print-scheme table{width:100%;border-collapse:collapse;table-layout:fixed}
 .print-scheme th,.print-scheme td{border:1px solid #555;padding:7px;vertical-align:top;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
-.print-scheme th:first-child,.print-scheme td:first-child{width:12%}
-.print-scheme th:nth-child(2),.print-scheme td:nth-child(2){width:30%}
+.print-scheme th:first-child,.print-scheme td:first-child{width:15%}
+.print-scheme th:nth-child(2),.print-scheme td:nth-child(2){width:85%}
 .print-scheme tr{break-inside:avoid;page-break-inside:avoid}
 @media print{.print-scheme{display:block}.print-scheme thead{display:table-header-group}}
 

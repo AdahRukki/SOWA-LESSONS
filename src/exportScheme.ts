@@ -1,41 +1,25 @@
-import {getClasses,type AcademicLibrary,type SchemeOfWork,type Term} from './academic';
-import type {ClassExportProject,SubjectExportGroup} from './classExportSelection';
-import {lessonScope} from './lessonScope';
+import type {PrintableWeek} from './DocumentSettings';
 
-export type SchemeRow={week:number;topic:string;content:string};
-const key=(value:string)=>value.toLowerCase().replace(/[\s-]+/g,'');
-// Only accept a scheme that belongs to the same classified lesson, session and term.
-export function exportSchemeHeader(project:ClassExportProject,library:AcademicLibrary){
- const source=library.schemes.find(s=>s.id===project.sourceSchemeId);
- const session=project.sessionId??source?.sessionId;
- const classes=getClasses(library);
- const cls=classes.find(c=>c.id===(project.classId??source?.classId))??
-  (!project.classId&&!source?classes.find(c=>key(c.name)===key(project.className)):undefined);
- if(!session||!cls)return;
- const subject=lessonScope(library,cls.id,cls.name,session,project.term as Term)(project);
- if(!subject)return;
- const matches=library.schemes.filter(s=>s.sessionId===session&&s.classId===cls.id&&s.subjectId===subject.id&&s.term===project.term);
- return source?matches.find(s=>s.id===source.id):matches.length===1?matches[0]:undefined;
+export type SchemeRow={week:number;title:string;topics:string[]};
+const clean=(s:string)=>s.replace(/\s+/g,' ').trim();
+
+// The editor's "Topics in this week" list uses H2 headings, not the
+// uploaded curriculum or the scheme snapshot. Match that exact definition.
+export function editorTopics(html:string):string[]{
+ if(!/<h2\b/i.test(html))return [];
+ const doc=new DOMParser().parseFromString(html,'text/html');
+ return Array.from(doc.body.querySelectorAll('h2')).map(h=>clean(h.textContent??'')).filter(Boolean);
 }
 
-export function schemeRows(scheme:SchemeOfWork):SchemeRow[]{
- // Do not replace a real saved snapshot with an empty scheme template.
- if(!scheme.weeks.some(w=>w.topics.some(t=>t.title.trim())||w.notes.trim()))return [];
- return [...scheme.weeks].sort((a,b)=>a.number-b.number).flatMap(w=>{
-  const topics=[...w.topics].filter(t=>t.title.trim()).sort((a,b)=>a.order-b.order);
-  if(!topics.length)return [{week:w.number,topic:'',content:w.notes}];
-  return topics.map((t,i)=>({week:w.number,topic:t.title,
-   content:[...new Set([...t.subtopics,...t.contentOutline,...(i===topics.length-1&&w.notes?[w.notes]:[])].map(s=>s.trim()).filter(Boolean))].join('\n')}));
+// Preserve the editor's week order and original numbering for selected-week
+// exports. PDF-only weeks contribute their saved week title without OCR.
+export function lessonSchemeRows(
+ weeks:Pick<PrintableWeek,'title'|'content'|'weekNumber'|'deferredWeek'>[],
+ readTopics=editorTopics,
+):SchemeRow[]{
+ return weeks.map((w,i)=>{
+  const title=clean(w.title);
+  const topics=w.deferredWeek?[]:readTopics(w.content).map(clean).filter(Boolean);
+  return {week:w.weekNumber??i+1,title,topics:topics.filter(t=>t.toLocaleLowerCase()!==title.toLocaleLowerCase())};
  });
-}
-export function snapshotRows(rows:SchemeRow[]|undefined){
- return (rows??[]).flatMap(row=>{
-  if(!row||!Number.isSafeInteger(row.week)||row.week<1)return [];
-  const topic=typeof row.topic==='string'?row.topic:'',content=typeof row.content==='string'?row.content:'';
-  return topic.trim()||content.trim()?[{week:row.week,topic,content}]:[];
- }).sort((a,b)=>a.week-b.week);
-}
-export function missingSchemeMessage(groups:SubjectExportGroup[]){
- const missing=groups.filter(g=>!g.projects.some(p=>p.schemeSnapshot?.length)).map(g=>g.name);
- return missing.length?' No saved scheme of work for: '+missing.join(', ')+'.':'';
 }

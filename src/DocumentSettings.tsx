@@ -1,6 +1,6 @@
-import {prepareWeeks,prepareProjectScheme} from './catalogue';
+import {prepareWeeks} from './catalogue';
+import {lessonSchemeRows} from './exportScheme';
 import type {ClassExportProject} from './classExportSelection';
-import type {AcademicLibrary,SchemeOfWork} from './academic';
 import {flushSync} from 'react-dom';
 import {useDetail,DetailNotice} from './useDetail';
 import React,{lazy,Suspense,useMemo,useState} from 'react';
@@ -13,8 +13,8 @@ import type {CoverageReport} from './schemeCoverage';
 export type PageSettings={paper:'A4'|'A5'|'Letter'|'Legal';orientation:'portrait'|'landscape';fontFamily:string;fontSize:number;lineSpacing:number;marginMm:number;showGuide:boolean;showTOC:boolean};
 export const DEFAULT_SETTINGS:PageSettings={paper:'A4',orientation:'portrait',fontFamily:'Georgia',fontSize:12,lineSpacing:1.4,marginMm:18,showGuide:true,showTOC:true};
 export type PrintableWeek={deferredWeek?:string;id:string;title:string;content:string;plan?:LessonPlan;weekNumber?:number};
-type Props={library?:AcademicLibrary;linkedScheme?:SchemeOfWork;settings:PageSettings;onChange:(value:PageSettings)=>void;project:ClassExportProject;coverage?:CoverageReport;currentWeekId?:string;onPrintSelection?:(weekIds:string[],project:ClassExportProject)=>void};
-export function DocumentSettings({settings,onChange,project,coverage,currentWeekId,onPrintSelection,library,linkedScheme}:Props){
+type Props={settings:PageSettings;onChange:(value:PageSettings)=>void;project:ClassExportProject;coverage?:CoverageReport;currentWeekId?:string;onPrintSelection?:(weekIds:string[],project:ClassExportProject)=>void};
+export function DocumentSettings({settings,onChange,project,coverage,currentWeekId,onPrintSelection}:Props){
  const [showPreview,setShowPreview]=useState(false);
  const [exporting,setExporting]=useState(false);
  const [exportMessage,setExportMessage]=useState('');
@@ -28,8 +28,7 @@ export function DocumentSettings({settings,onChange,project,coverage,currentWeek
  const prepared={...project,weeks:project.weeks.map(w=>w.deferredWeek&&preview.data?
   preview.data.weeks.find(item=>item.id===w.id)??w:w)};
  function selection(full:ClassExportProject){
-  return {...full,weeks:full.weeks.flatMap((w,i)=>selectedPrintIds.includes(w.id)?[{...w,weekNumber:i+1}]:[]),
-   schemeSnapshot:exportScope==='all'?full.schemeSnapshot:full.schemeSnapshot?.filter(row=>selectedPrintIds.includes(full.weeks[row.week-1]?.id??''))};
+  return {...full,weeks:full.weeks.flatMap((w,i)=>selectedPrintIds.includes(w.id)?[{...w,weekNumber:i+1}]:[])};
  }
  const ready=!missing.length||!!preview.data;
  const exportProject=selection(prepared);
@@ -40,11 +39,8 @@ export function DocumentSettings({settings,onChange,project,coverage,currentWeek
   if(!exportProject.weeks.length){setExportMessage('Select at least one week to export.');return}
   setExporting(true);setExportMessage('');
   try{
-   const loaded=await prepareWeeks(prepared,selectedPrintIds,setExportMessage);
-   setExportMessage('Loading scheme of work…');
-   const full=await prepareProjectScheme(loaded,library,linkedScheme);
+   const full=await prepareWeeks(prepared,selectedPrintIds,setExportMessage);
    const output=selection(full);
-   const notice=output.schemeSnapshot?.length?'':' No saved scheme of work for the selected weeks.';
    const errors=inspectProject(output,settings).filter(x=>x.severity==='error');
    if(errors.length){setShowChecks(true);setExportMessage('Fix required export errors before downloading.');return}
    if(format==='print'){
@@ -59,11 +55,11 @@ export function DocumentSettings({settings,onChange,project,coverage,currentWeek
    }
    if(format==='pdf'){
     const {downloadProjectPdf}=await import('./pdfExport');
-    await downloadProjectPdf(output,settings,setExportMessage);setExportMessage('PDF downloaded.'+notice);return;
+    await downloadProjectPdf(output,settings,setExportMessage);setExportMessage('PDF downloaded.');return;
    }
    const {downloadDocx}=await import('./docxExport');
    const result=await downloadDocx(output,settings);
-   setExportMessage((result.warnings.length?result.warnings.join(' '):'Word document generated.')+notice);
+   setExportMessage(result.warnings.length?result.warnings.join(' '):'Word document generated.');
   }catch(e){setExportMessage('Export failed. '+(e instanceof Error?e.message:String(e)))}
   finally{setExporting(false)}
  }
@@ -90,13 +86,12 @@ export function GuidePrint({plan}:{plan?:LessonPlan}){if(!plan)return null;const
 export function PrintableDocument({settings,project,printWeekIds}:Omit<Props,'onChange'|'coverage'|'currentWeekId'|'onPrintSelection'> & {printWeekIds?:string[]}){
  const pageSize=settings.paper+' '+settings.orientation;
  const printableWeeks=printWeekIds?project.weeks.filter(w=>printWeekIds.includes(w.id)):project.weeks;
- const printableNumbers=new Set(printableWeeks.map(w=>project.weeks.findIndex(x=>x.id===w.id)+1));
- const schemeRows=project.schemeSnapshot?.filter(r=>printableWeeks.length===project.weeks.length||printableNumbers.has(r.week))??[];
+ const schemeRows=lessonSchemeRows(printableWeeks.map(w=>({...w,weekNumber:project.weeks.findIndex(x=>x.id===w.id)+1})));
  return <><style>{'@media print{@page{size:'+pageSize+';margin:'+settings.marginMm+'mm;@bottom-center{content:"Page " counter(page);font-size:9pt}}body{background:white!important}}'}</style>
  <div className="print-only" style={{fontFamily:settings.fontFamily,fontSize:settings.fontSize+'pt',lineHeight:settings.lineSpacing}}>
  <header className="print-cover"><img className="print-logo" src="/assets/sowa-logo.png" alt="Seat of Wisdom Academy logo"/><h1>SEAT OF WISDOM ACADEMY</h1><h2>{project.subject||project.name}</h2><p>{project.className} — {project.term}</p><p>Lesson Notes and Teacher's Guide</p></header>
  {settings.showTOC&&<section className="print-toc"><div className="print-section-title"><img src="/assets/sowa-logo.png" alt=""/><h2>Table of Contents</h2></div>{schemeRows.length>0&&<p>Scheme of Work</p>}{printableWeeks.map(w=><p key={w.id}>Week {project.weeks.findIndex(x=>x.id===w.id)+1} — {w.title}</p>)}</section>}
- {schemeRows.length>0?<section className="print-scheme"><div className="print-section-title"><img src="/assets/sowa-logo.png" alt=""/><h2>Scheme of Work — {project.term}</h2></div><table><thead><tr><th>Week</th><th>Topic</th><th>Content</th></tr></thead><tbody>{schemeRows.map((r,i)=><tr key={i}><td>{r.week}</td><td>{r.topic}</td><td>{r.content}</td></tr>)}</tbody></table></section>:null}
+ {schemeRows.length>0?<section className="print-scheme"><div className="print-section-title"><img src="/assets/sowa-logo.png" alt=""/><h2>Scheme of Work — {project.term}</h2></div><table><thead><tr><th>Week</th><th>Topics</th></tr></thead><tbody>{schemeRows.map((r,i)=><tr key={i}><td>{r.week}</td><td>{r.title&&<strong>{r.title}</strong>}{r.topics.map((topic,j)=><div key={j}>{topic}</div>)}</td></tr>)}</tbody></table></section>:null}
  {printableWeeks.map(week=><article className="print-week" key={week.id}><header className="print-running"><img src="/assets/sowa-logo.png" alt=""/>SEAT OF WISDOM ACADEMY · {project.className} · {project.term}</header><h1>Week {project.weeks.findIndex(x=>x.id===week.id)+1}: {week.title}</h1>{settings.showGuide&&<GuidePrint plan={week.plan}/>}<h2>Part B — Detailed Lesson Content</h2><div className="print-lesson-body" dangerouslySetInnerHTML={{__html:week.content}}/></article>)}
  </div></>
 }

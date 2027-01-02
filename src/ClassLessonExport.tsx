@@ -4,7 +4,6 @@ import {TERMS,type AcademicLibrary,type ClassId,type Term} from './academic';
 import {classExportGroups,type ClassExportProject} from './classExportSelection';
 import {DEFAULT_SETTINGS} from './DocumentSettings';
 import {prepareGroups} from './catalogue';
-import {missingSchemeMessage} from './exportScheme';
 
 type Props={library:AcademicLibrary;classId:ClassId;className:string;projects:ClassExportProject[];initialTerm:Term;storageReady:boolean};
 export default function ClassLessonExport({library,classId,className,projects,initialTerm,storageReady}:Props){
@@ -28,11 +27,10 @@ export default function ClassLessonExport({library,classId,className,projects,in
   if(!storageReady||!session||!selected.length||busy)return;
   setBusy(true);setMessage('');setError(false);
   try{
-   const prepared=await prepareGroups(selected,setMessage,includeSchemes?library:undefined);
-   const notice=includeSchemes?missingSchemeMessage(prepared):'';
-   if(format==='pdf'){const {downloadClassPdf}=await import('./pdfExport');await downloadClassPdf({className,session:session.label,term,subjects:prepared}, {...DEFAULT_SETTINGS,showGuide:includeGuide,showTOC:true},includeSchemes,setMessage);setMessage('PDF downloaded.'+notice);return}
+   const prepared=await prepareGroups(selected,setMessage);
+   if(format==='pdf'){const {downloadClassPdf}=await import('./pdfExport');await downloadClassPdf({className,session:session.label,term,subjects:prepared}, {...DEFAULT_SETTINGS,showGuide:includeGuide,showTOC:true},includeSchemes,setMessage);setMessage('PDF downloaded.');return}
    const {downloadClassDocx}=await import('./docxExport');const result=await downloadClassDocx({className,session:session.label,term,subjects:prepared}, {...DEFAULT_SETTINGS,showGuide:includeGuide,showTOC:true},includeSchemes,setMessage);
-   setMessage('Word file generated. '+result.warnings.join(' ')+notice);
+   setMessage('Word file generated. '+result.warnings.join(' '));
   }catch(e){setError(true);setMessage('Download failed: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}
  }
  return <section className="class-export-panel">
@@ -44,7 +42,7 @@ export default function ClassLessonExport({library,classId,className,projects,in
  <div className="class-export-subjects">{groups.map(group=><label key={group.id} className={!group.projects.length?'class-export-unavailable':''}><input type="checkbox" checked={selected.some(g=>g.id===group.id)} disabled={!group.projects.length} onChange={e=>toggle(group.id,e.target.checked)}/><span><strong>{group.name}</strong><small>{group.projects.length?group.projects.reduce((n,p)=>n+(p.weekCount??p.weeks.length),0)+' weeks'+(group.projects.length>1?' across '+group.projects.length+' projects':''):'No saved lesson notes'}</small></span></label>)}</div>
  {!available.length&&<p>No saved, classified lesson projects for this class and period. Create or migrate lesson notes first.</p>}
  {missing>0&&<p className="class-export-hint">{missing} subject(s) without saved notes cannot be included.</p>}</fieldset>
- <fieldset disabled={busy}><legend>Document options</legend><label className="class-export-check"><input type="checkbox" checked={includeGuide} onChange={e=>setIncludeGuide(e.target.checked)}/> Include teacher's guides</label><label className="class-export-check"><input type="checkbox" checked={includeSchemes} onChange={e=>setIncludeSchemes(e.target.checked)}/> Include schemes of work before lesson notes</label></fieldset>
+ <fieldset disabled={busy}><legend>Document options</legend><label className="class-export-check"><input type="checkbox" checked={includeGuide} onChange={e=>setIncludeGuide(e.target.checked)}/> Include teacher's guides</label><label className="class-export-check"><input type="checkbox" checked={includeSchemes} onChange={e=>setIncludeSchemes(e.target.checked)}/> Include scheme of work from lesson weeks and topics</label></fieldset>
  <p className="class-export-hint">Exports saved lesson content as written, including unfinished notes. PDF contents include page numbers.</p>
  <button type="button" className="class-export-launch" disabled={busy||!storageReady||!selected.length} onClick={()=>void download('pdf')}><Download size={18}/>{busy?'Creating document…':'Download PDF'}</button> <button type="button" className="secondary-download" disabled={busy||!storageReady||!selected.length} onClick={()=>void download('word')}><Download size={18}/>{busy?'Creating document…':'Download combined Word (.docx)'}</button>
  {message&&<p role={error?'alert':'status'}>{message}</p>}

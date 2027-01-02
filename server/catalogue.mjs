@@ -60,7 +60,8 @@ export function projectIndex(project) {
   return { ...project, weeks: project.weeks.map(weekHeader) };
 }
 export function exportProject(project) {
-  return { ...project, weeks: project.weeks.map(({ id, title, content, plan }) => ({ id, title, content, plan })) };
+  const { schemeSnapshot, ...lesson } = project;
+  return { ...lesson, weeks: project.weeks.map(({ id, title, content, plan }) => ({ id, title, content, plan })) };
 }
 export function lessonDetail(week) {
   if (!Array.isArray(week.revisions)) return week;

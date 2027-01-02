@@ -23,6 +23,7 @@ test('index, lesson and print projections never include history content', () => 
   assert.doesNotMatch(JSON.stringify(lessonDetail(first)), /private revision/);
   assert.doesNotMatch(JSON.stringify(exportProject(project)), /private revision|image file/);
   assert.equal(exportProject(project).weeks[1].content, second.content);
+  assert.equal(exportProject({...project,schemeSnapshot:[{week:1,topic:'Uploaded curriculum'}]}).schemeSnapshot,undefined);
   assert.ok(incompleteProject(index));
   assert.ok(incompleteProject({ ...project, weeks: [lessonDetail(first)] }));
   assert.equal(incompleteProject(project), false);

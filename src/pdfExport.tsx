@@ -6,6 +6,7 @@ import {GuidePrint,type PageSettings,type PrintableWeek} from './DocumentSetting
 import {countColumns,lessonContext,lessonHeading,paperGeometry,paperVariables,type LessonDocument} from './paperLayout';
 import {drawColumns} from './pdfPage';
 import './lessonPaper.css';
+import {lessonSchemeRows} from './exportScheme';
 import {COVER_BRAND,projectCover,combinedCover,type ExportCover} from './exportCover';
 import {PDF_SELECTOR,hasImportedPdf,pdfAttrs,pdfBytes,selectedPdfBytes,downloadPdfBytes,type ImportedPdf} from './pdfImport';
 
@@ -44,8 +45,9 @@ function weekSection(project:LessonDocument,w:PrintableWeek,index:number):Sectio
 }
 function subjectSections(project:LessonDocument,settings:PageSettings,schemes:boolean){
   const sections:Section[]=[],context=lessonContext(project);
-  if(schemes&&project.schemeSnapshot?.length){
-    sections.push({title:'Scheme of Work',context,inContents:true,body:renderToStaticMarkup(<table><colgroup><col style={{width:"12%"}}/><col style={{width:"32%"}}/><col style={{width:"56%"}}/></colgroup><thead><tr><th>Week</th><th>Topic</th><th>Content</th></tr></thead><tbody>{project.schemeSnapshot.map((r,i)=><tr key={i}><td>{r.week}</td><td>{r.topic}</td><td>{r.content.split("\n").map((line,j)=><span key={j}>{j>0&&<br/>}{line}</span>)}</td></tr>)}</tbody></table>)});
+  if(schemes&&project.weeks.length){
+    const rows=lessonSchemeRows(project.weeks);
+    sections.push({title:'Scheme of Work',context,inContents:true,body:renderToStaticMarkup(<table><colgroup><col style={{width:"15%"}}/><col style={{width:"85%"}}/></colgroup><thead><tr><th>Week</th><th>Topics</th></tr></thead><tbody>{rows.map((r,i)=><tr key={i}><td>{r.week}</td><td>{r.title&&<strong>{r.title}</strong>}{r.topics.map((topic,j)=><div key={j}>{topic}</div>)}</td></tr>)}</tbody></table>)});
   }
   project.weeks.forEach((week,i)=>{
     const note=weekSection(project,week,i);
