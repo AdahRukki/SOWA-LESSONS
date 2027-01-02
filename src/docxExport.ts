@@ -1,8 +1,9 @@
 import {ExternalHyperlink,Document,Packer,Paragraph,TextRun,HeadingLevel,Table,TableRow,TableCell,WidthType,TableOfContents,AlignmentType,Header,Footer,PageNumber,ImageRun,BorderStyle,VerticalAlign,Bookmark,SimpleField,TabStopType,LeaderType,Tab} from 'docx';
+import {COVER_BRAND,projectCover,combinedCover,type ExportCover} from './exportCover';
 import {PDF_SELECTOR,pdfAttrs,hasImportedPdf} from './pdfImport';
 import type {PageSettings,PrintableWeek} from './DocumentSettings';
 import type {SubjectExportGroup} from './classExportSelection';
-type ExportProject={name:string;className:string;subject:string;term:string;weeks:PrintableWeek[];schemeSnapshot?:{week:number;topic:string;content:string}[]};
+type ExportProject={name:string;className:string;subject:string;term:string;sessionId?:string;weeks:PrintableWeek[];schemeSnapshot?:{week:number;topic:string;content:string}[]};
 const mm=(v:number)=>Math.round(v*56.6929);
 const sizes:Record<PageSettings['paper'],[number,number]>={A4:[210,297],A5:[148,210],Letter:[215.9,279.4],Legal:[215.9,355.6]};
 const clean=(s:string)=>s.replace(/\s+/g,' ').trim();
@@ -87,15 +88,41 @@ async function htmlBlocks(html:string,weekNumber:number,headingOffset=0):Promise
  return out;
 }
 function guideBlocks(plan:PrintableWeek['plan'],nested=false):Array<Paragraph|Table>{if(!plan)return[];const out:Array<Paragraph|Table>=[new Paragraph({text:"Part A — Teacher's Lesson Guide",heading:nested?HeadingLevel.HEADING_3:HeadingLevel.HEADING_2})];const fields:[string,string][]=[['Duration',plan.duration],['Previous Knowledge',plan.previousKnowledge],['Instructional Materials',plan.materials],['Teaching Methods',plan.methods],['Learning Objectives',plan.objectives],['Introduction / Set Induction',plan.introduction]];fields.forEach(([label,text])=>{if(text)out.push(new Paragraph({children:[run(label+': ',true),run(text)]}))});if(plan.presentation.length){out.push(new Paragraph({text:'Lesson Presentation',heading:nested?HeadingLevel.HEADING_4:HeadingLevel.HEADING_3}));out.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},rows:[new TableRow({children:['Stage',"Teacher's Activities","Pupils' Activities"].map(x=>new TableCell({children:[new Paragraph({children:[run(x,true)]})]}))}),...plan.presentation.map(p=>new TableRow({children:[p.stage,p.teacher,p.pupils].map(x=>new TableCell({children:[new Paragraph({text:x})]}))}))]}))}([['Class Activity',plan.activity],['Conclusion',plan.conclusion],['Differentiated Learning',plan.differentiation],['References',plan.references],["Teacher's Reflection",plan.reflection]] as [string,string][]).forEach(([label,text])=>{if(text)out.push(new Paragraph({children:[run(label+': ',true),run(text)]}))});return out}
+// An editable, single-page cover. Size explicitly against paper geometry so
+// landscape and smaller paper formats keep every item within the margins.
+function coverParagraphs(data:ExportCover,logo:Uint8Array|undefined,width:number,height:number,margin:number){
+ const usableWidth=width-2*margin,usableHeight=height-2*margin;
+ const scale=Math.min(1,usableWidth/8700,usableHeight/14000);
+ const space=(n:number)=>Math.round(n*scale);
+ const centre=(text:string,size:number,color:string,bold=false,before=0,after=0,font='Arial')=>new Paragraph({
+  alignment:AlignmentType.CENTER,spacing:{before:space(before),after:space(after),line:space(size*24),lineRule:'exact'},
+  children:[new TextRun({text,size:Math.max(14,space(size*2)),font,bold,color})]
+ });
+ const rule=(before=240,after=390)=>new Paragraph({spacing:{before:space(before),after:space(after),line:space(100),lineRule:'exact'},
+  indent:{left:Math.round(usableWidth*.13),right:Math.round(usableWidth*.13)},
+  border:{bottom:{style:BorderStyle.SINGLE,size:8,color:COVER_BRAND.gold}}});
+ const topSpacer=new Paragraph({spacing:{before:space(1000),after:0,line:space(100),lineRule:'exact'}});
+ const focusSize=Math.min(25,Math.max(12,Math.floor(usableWidth/Math.max(1,data.focus.length)/11)));
+ return [topSpacer,
+  ...(logo?[new Paragraph({children:[new ImageRun({data:logo,type:'png',transformation:{width:Math.round(142*scale),height:Math.round(143*scale)}})],alignment:AlignmentType.CENTER,spacing:{after:space(780)}})]:[]),
+  centre(COVER_BRAND.school,19,COVER_BRAND.navy,true,0,150),
+  centre(COVER_BRAND.location,12,COVER_BRAND.ink,false,0,350),
+  rule(),
+  centre(COVER_BRAND.title,36,COVER_BRAND.navy,true,430,390,'Times New Roman'),
+  centre(data.focus,focusSize,COVER_BRAND.ink,true,220,580,'Times New Roman'),
+  ...data.details.map((item,i)=>centre(item,15,COVER_BRAND.ink,i===0,140,190)),
+  rule(850,320),
+  centre(data.coverage,11,COVER_BRAND.navy,false,0,0)
+ ];
+}
 export async function downloadDocx(project:ExportProject,settings:PageSettings):Promise<{warnings:string[]}>{
  const warnings:string[]=[];const dimensions=sizes[settings.paper];const [short,long]=dimensions;const landscape=settings.orientation==='landscape';const width=mm(landscape?long:short),height=mm(landscape?short:long);const margin=mm(settings.marginMm);
  let logoBytes:Uint8Array|undefined;try{const response=await fetch(new URL('assets/sowa-logo.png',document.baseURI));if(response.ok)logoBytes=new Uint8Array(await response.arrayBuffer())}catch{}
- const coverLogo=logoBytes?new ImageRun({data:logoBytes,type:'png',transformation:{width:132,height:133}}):null;
- const children:Array<Paragraph|Table|TableOfContents>=[...(coverLogo?[new Paragraph({children:[coverLogo],alignment:AlignmentType.CENTER,spacing:{after:280}})]:[]),new Paragraph({text:'SEAT OF WISDOM ACADEMY',heading:HeadingLevel.TITLE,alignment:AlignmentType.CENTER}),new Paragraph({text:project.subject||project.name,heading:HeadingLevel.TITLE,alignment:AlignmentType.CENTER}),new Paragraph({text:project.className+' — '+project.term,alignment:AlignmentType.CENTER}),new Paragraph({text:"Lesson Notes and Teacher's Guide",alignment:AlignmentType.CENTER})];
+ const children:Array<Paragraph|Table|TableOfContents>=coverParagraphs(projectCover(project),logoBytes,width,height,margin);
  if(project.schemeSnapshot?.length){children.push(new Paragraph({text:'Scheme of Work — '+project.term,heading:HeadingLevel.HEADING_1,pageBreakBefore:true}));children.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},rows:[new TableRow({children:['Week','Topic','Content'].map(label=>new TableCell({children:[new Paragraph({children:[run(label,true)]})]}))}),...project.schemeSnapshot.map(row=>new TableRow({children:[String(row.week),row.topic,row.content].map(value=>new TableCell({children:[new Paragraph({text:value})]}))}))]}))}
  if(settings.showTOC){children.push(new Paragraph({text:'Table of Contents',heading:HeadingLevel.TITLE,pageBreakBefore:true}));children.push(new TableOfContents('Contents',{hyperlink:true,headingStyleRange:'1-3'}))}
  for(const [i,week] of project.weeks.entries()){children.push(new Paragraph({text:'Week '+(week.weekNumber??i+1)+': '+week.title,heading:HeadingLevel.HEADING_1,pageBreakBefore:true}));if(settings.showGuide)children.push(...guideBlocks(week.plan));children.push(new Paragraph({text:'Part B — Detailed Lesson Content',heading:HeadingLevel.HEADING_2}));children.push(...await htmlBlocks(week.content,week.weekNumber??i+1));if(hasImportedPdf(week.content))warnings.push('Imported PDF pages in Word are high-resolution PNG images. Download PDF for original vector quality.');if(/<img\b/i.test(week.content))warnings.push('Check image sizes in Week '+(week.weekNumber??i+1)+'. Check image proportions and positioning in Word after export.')}
- const doc=new Document({creator:'SOWA Lessons',title:project.name,features:{updateFields:true},styles:{default:{document:{run:{font:settings.fontFamily,size:Math.round(settings.fontSize*2)},paragraph:{spacing:{line:Math.round(settings.lineSpacing*240)}}}}},sections:[{properties:{page:{size:{width,height},margin:{top:margin,right:margin,bottom:margin,left:margin}}},headers:{default:new Header({children:[new Paragraph({children:[...(logoBytes?[new ImageRun({data:logoBytes,type:'png',transformation:{width:25,height:25}})]:[]),run('  SEAT OF WISDOM ACADEMY · '+project.className)],alignment:AlignmentType.RIGHT})]})},footers:{default:new Footer({children:[new Paragraph({children:[run('Page '),new TextRun({children:[PageNumber.CURRENT]})],alignment:AlignmentType.CENTER})]})},children}]});
+ const doc=new Document({creator:'SOWA Lessons',title:project.name,features:{updateFields:true},styles:{default:{document:{run:{font:settings.fontFamily,size:Math.round(settings.fontSize*2)},paragraph:{spacing:{line:Math.round(settings.lineSpacing*240)}}}}},sections:[{properties:{titlePage:true,page:{size:{width,height},margin:{top:margin,right:margin,bottom:margin,left:margin}}},headers:{first:new Header({children:[new Paragraph({text:""})]}),default:new Header({children:[new Paragraph({children:[...(logoBytes?[new ImageRun({data:logoBytes,type:'png',transformation:{width:25,height:25}})]:[]),run('  SEAT OF WISDOM ACADEMY · '+project.className)],alignment:AlignmentType.RIGHT})]})},footers:{first:new Footer({children:[new Paragraph({text:""})]}),default:new Footer({children:[new Paragraph({children:[run('Page '),new TextRun({children:[PageNumber.CURRENT]})],alignment:AlignmentType.CENTER})]})},children}]});
  const blob=await Packer.toBlob(doc);const a=document.createElement('a');const url=URL.createObjectURL(blob);a.href=url;a.download=clean(project.name).replace(/[^a-z0-9 -]/gi,'').replace(/\s+/g,'-')+'.docx';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);if(settings.showTOC)warnings.push('In Microsoft Word, right-click the table of contents and select Update Field → Update entire table to calculate final page numbers. Some WPS versions may require manual field updating.');return {warnings};
 }
 
@@ -108,11 +135,8 @@ export async function downloadClassDocx(input:ClassExportDocument,settings:PageS
  const width=mm(landscape?long:short),height=mm(landscape?short:long),margin=mm(settings.marginMm);
  let logoBytes:Uint8Array|undefined;try{const response=await fetch('/assets/sowa-logo.png');if(response.ok)logoBytes=new Uint8Array(await response.arrayBuffer())}catch{}
  const title=input.className+' — '+input.term+' — '+input.session+' — Lesson Notes';
- const center=(text:string,heading?:typeof HeadingLevel.TITLE)=>new Paragraph({text,heading,alignment:AlignmentType.CENTER,spacing:{after:200}});
- const children:Array<Paragraph|Table|TableOfContents>=[
-  ...(logoBytes?[new Paragraph({children:[new ImageRun({data:logoBytes,type:'png',transformation:{width:132,height:133}})],alignment:AlignmentType.CENTER,spacing:{after:280}})]:[]),
-  center('SEAT OF WISDOM ACADEMY, ASABA',HeadingLevel.TITLE),center(input.className+' Lesson Notes',HeadingLevel.TITLE),center(input.session+' Academic Session'),center(input.term),center(subjects.length+(input.groupBy==='class'?' Selected Classes':' Selected Subjects')),
- ];
+ const children:Array<Paragraph|Table|TableOfContents>=coverParagraphs(combinedCover(input),logoBytes,width,height,margin);
+ const coverEnd=children.length;
  // Use individually bookmarked headings and Word PAGEREF fields so each
  // subject/class has an independent contents page with continuous numbering.
  const contents:Array<Paragraph>=[];
@@ -150,10 +174,10 @@ export async function downloadClassDocx(input:ClassExportDocument,settings:PageS
    }
   }
  }
- children.splice(logoBytes?6:5,0,...contents);
+ children.splice(coverEnd,0,...contents);
  progress?.('Finalising Word document…');
  await new Promise(resolve=>setTimeout(resolve,0));
- const doc=new Document({creator:'SOWA Lessons',title,features:{updateFields:true},styles:{default:{document:{run:{font:settings.fontFamily,size:Math.round(settings.fontSize*2)},paragraph:{spacing:{line:Math.round(settings.lineSpacing*240)}}}}},sections:[{properties:{page:{size:{width,height},margin:{top:margin,right:margin,bottom:margin,left:margin}}},headers:{default:new Header({children:[new Paragraph({children:[...(logoBytes?[new ImageRun({data:logoBytes,type:'png',transformation:{width:25,height:25}})]:[]),run('  SEAT OF WISDOM ACADEMY · '+input.className+' · '+input.term)],alignment:AlignmentType.RIGHT})]})},footers:{default:new Footer({children:[new Paragraph({children:[run('Page '),new TextRun({children:[PageNumber.CURRENT]})],alignment:AlignmentType.CENTER})]})},children}]});
+ const doc=new Document({creator:'SOWA Lessons',title,features:{updateFields:true},styles:{default:{document:{run:{font:settings.fontFamily,size:Math.round(settings.fontSize*2)},paragraph:{spacing:{line:Math.round(settings.lineSpacing*240)}}}}},sections:[{properties:{titlePage:true,page:{size:{width,height},margin:{top:margin,right:margin,bottom:margin,left:margin}}},headers:{first:new Header({children:[new Paragraph({text:""})]}),default:new Header({children:[new Paragraph({children:[...(logoBytes?[new ImageRun({data:logoBytes,type:'png',transformation:{width:25,height:25}})]:[]),run('  SEAT OF WISDOM ACADEMY · '+input.className+' · '+input.term)],alignment:AlignmentType.RIGHT})]})},footers:{first:new Footer({children:[new Paragraph({text:""})]}),default:new Footer({children:[new Paragraph({children:[run('Page '),new TextRun({children:[PageNumber.CURRENT]})],alignment:AlignmentType.CENTER})]})},children}]});
  const blob=await Packer.toBlob(doc);const a=document.createElement('a');const url=URL.createObjectURL(blob);a.href=url;a.download=clean(title).replace(/[^a-z0-9 -]/gi,'').replace(/\s+/g,'-')+'.docx';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
  if(containsImages)warnings.push('Inspect image proportions and positioning in the downloaded document.');
  return {warnings};

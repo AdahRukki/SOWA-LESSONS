@@ -6,6 +6,7 @@ import {GuidePrint,type PageSettings,type PrintableWeek} from './DocumentSetting
 import {countColumns,lessonContext,lessonHeading,paperGeometry,paperVariables,type LessonDocument} from './paperLayout';
 import {drawColumns} from './pdfPage';
 import './lessonPaper.css';
+import {COVER_BRAND,projectCover,combinedCover,type ExportCover} from './exportCover';
 import {PDF_SELECTOR,hasImportedPdf,pdfAttrs,pdfBytes,selectedPdfBytes,downloadPdfBytes,type ImportedPdf} from './pdfImport';
 
 type Section={title:string;context:string;body:string;inContents?:boolean};
@@ -57,7 +58,7 @@ function contentsBody(entries:{section:Section;page:number}[]){
   return renderToStaticMarkup(<table><colgroup><col style={{width:'85%'}}/><col style={{width:'15%'}}/></colgroup><tbody>{entries.map(({section,page},i)=><tr key={i}><td>{section.context&&<small>{section.context}<br/></small>}{section.title}</td><td style={{textAlign:'right'}}>{page}</td></tr>)}</tbody></table>);
 }
 
-async function writePdf(name:string,sections:Section[],settings:PageSettings,contents:boolean,progress?:Progress,groups?:ContentsGroup[]){
+async function writePdf(name:string,sections:Section[],settings:PageSettings,contents:boolean,progress?:Progress,groups?:ContentsGroup[],cover?:ExportCover){
   if(!sections.length)throw Error('Select at least one lesson.');
   // An unmodified single PDF-only week can be returned byte-for-byte.
   if(!contents&&sections.length===1){
@@ -99,6 +100,37 @@ async function writePdf(name:string,sections:Section[],settings:PageSettings,con
     for(let i=0;i<n;i++){if(pageCount)pdf.addPage([g.width,g.height],settings.orientation);pageCount++;contexts.push(context)}
     return first;
   }
+  async function drawCover(data:ExportCover){
+    reserve(1,'');
+    const {width,height,margin,innerWidth,innerHeight}=g;
+    const cx=width/2, scale=Math.min(1,innerWidth/580,innerHeight/770);
+    const colour=(hex:string)=>pdf.setTextColor('#'+hex);
+    const rule=(y:number,w:number,hex:string,weight:number)=>{
+      pdf.setDrawColor('#'+hex);pdf.setLineWidth(weight*scale);pdf.line(cx-w/2,y,cx+w/2,y);
+    };
+    const text=(value:string,size:number,y:number,colourHex:string,bold=false,font='helvetica')=>{
+      pdf.setFont(font,bold?'bold':'normal');colour(colourHex);
+      let pt=size*scale;pdf.setFontSize(pt);
+      let lines=pdf.splitTextToSize(value,innerWidth*.87) as string[];
+      while(lines.length>2&&pt>7){pt-=.5;pdf.setFontSize(pt);lines=pdf.splitTextToSize(value,innerWidth*.87) as string[]}
+      pdf.text(lines,cx,y,{align:'center',baseline:'middle'});
+    };
+    const top=margin+innerHeight*.085;
+    const crest=Math.min(150*scale,innerHeight*.19);
+    try{
+      const response=await fetch('/assets/sowa-logo.png');
+      if(response.ok)pdf.addImage(new Uint8Array(await response.arrayBuffer()),'PNG',cx-crest/2,top,crest,crest*852/845);
+    }catch{/* The school name remains available without an image. */}
+    text(COVER_BRAND.school,19,margin+innerHeight*.315,COVER_BRAND.navy,true);
+    text(COVER_BRAND.location,12,margin+innerHeight*.355,COVER_BRAND.ink);
+    rule(margin+innerHeight*.415,innerWidth*.77,COVER_BRAND.gold,1.5);
+    text(COVER_BRAND.title,39,margin+innerHeight*.49,COVER_BRAND.navy,true,'times');
+    text(data.focus,25,margin+innerHeight*.585,COVER_BRAND.ink,true,'times');
+    const detailStart=margin+innerHeight*.675;
+    data.details.forEach((item,i)=>text(item,15,detailStart+i*innerHeight*.045,COVER_BRAND.ink,i===0));
+    rule(margin+innerHeight*.855,innerWidth*.38,COVER_BRAND.gold,1);
+    text(data.coverage,11,margin+innerHeight*.9,COVER_BRAND.navy);
+  }
   async function append(section:Section){
     if(!hasImportedPdf(section.body)){
       const count=await layout(section);
@@ -128,7 +160,8 @@ async function writePdf(name:string,sections:Section[],settings:PageSettings,con
     })).filter(table=>table.entries.length);
     progress?.('Preparing cover and contents…');
     if(contents){
-      await append({title:name,context:'',body:renderToStaticMarkup(<><p>SEAT OF WISDOM ACADEMY</p><img src="/assets/sowa-logo.png" alt="School crest" style={{width:'30%'}}/></>)});
+      if(!cover)throw Error('Missing export cover details.');
+      await drawCover(cover);
       if(settings.showTOC)for(const table of tables){
         table.length=await layout({title:table.title,context:'',body:contentsBody(table.entries)});
         table.start=reserve(table.length,table.title);
@@ -150,7 +183,7 @@ async function writePdf(name:string,sections:Section[],settings:PageSettings,con
       await drawColumns(pdf,flow,g,table.start,n);
     }
     for(let p=1;p<=pageCount;p++){
-      if(imported.has(p))continue;
+      if(imported.has(p)||(contents&&p===1))continue;
       pdf.setPage(p);pdf.setFont('helvetica','bold');pdf.setFontSize(8);pdf.setTextColor(37,70,90);
       pdf.text('SEAT OF WISDOM ACADEMY',g.margin,g.margin*.55);
       pdf.setFont('helvetica','normal');
@@ -206,7 +239,7 @@ export function downloadWeekPdf(project:LessonDocument,week:PrintableWeek,number
   return writePdf([project.className,project.subject||project.name,project.term,'Week '+number].filter(Boolean).join(' - '),[weekSection(project,{...week,weekNumber:number},number-1)],settings,false,progress);
 }
 export function downloadProjectPdf(project:LessonDocument,settings:PageSettings,progress?:Progress){
-  return writePdf(project.name,subjectSections(project,settings,true),settings,true,progress);
+  return writePdf(project.name,subjectSections(project,settings,true),settings,true,progress,undefined,projectCover(project));
 }
 export function downloadClassPdf(input:ClassExportDocument,settings:PageSettings,schemes=false,progress?:Progress){
   const sections:Section[]=[],groups:ContentsGroup[]=[];
@@ -217,5 +250,5 @@ export function downloadClassPdf(input:ClassExportDocument,settings:PageSettings
     for(const project of group.projects)sections.push(...subjectSections(project,settings,schemes));
     groups.push({title:"Contents — "+group.name,sections:sections.slice(start)});
   }
-  return writePdf([input.className,input.term,input.session,'Lesson notes'].join(' - '),sections,settings,true,progress,groups);
+  return writePdf([input.className,input.term,input.session,'Lesson notes'].join(' - '),sections,settings,true,progress,groups,combinedCover(input));
 }

@@ -544,7 +544,12 @@ test('multi-subject exports use a single batch and separate contents pages',asyn
  const word=page.waitForEvent('download',{timeout:30000});
  await button(page,'Download combined Word (.docx)').click();
  const {unzipSync,strFromU8}=await import('fflate');
- const xml=strFromU8(unzipSync(new Uint8Array(await readFile(await (await word).path())))['word/document.xml']);
+ const wordFile=await word;
+ const xml=strFromU8(unzipSync(new Uint8Array(await readFile(await wordFile.path())))['word/document.xml']);
+ const cover=xml.slice(0,xml.indexOf('Table of Contents —'));
+ for(const label of ['SEAT OF WISDOM ACADEMY','Asaba, Delta State','LESSON NOTES','SS 1','Second Term','2026/2027 Academic Session','2 subjects','2 weekly lessons'])assert.ok(cover.includes(label),label);
+ assert.match(xml,/<w:titlePg\s*\/>/);
+ if(process.env.COVER_TEST_OUTPUT)await wordFile.saveAs(process.env.COVER_TEST_OUTPUT+'/combined.docx');
  const tocParagraphs=xml.match(/<w:p>[^]*?<\/w:p>/g).filter(p=>p.includes('Table of Contents —'));
  assert.equal(tocParagraphs.length,2);
  assert.ok(tocParagraphs[0].includes('Biology')&&tocParagraphs[1].includes('Chemistry'));
@@ -553,7 +558,9 @@ test('multi-subject exports use a single batch and separate contents pages',asyn
  const pdf=page.waitForEvent('download',{timeout:30000});
  await button(page,'Download PDF').click();
  const {PDFDocument}=await import('pdf-lib');
- const result=await PDFDocument.load(await readFile(await (await pdf).path()));
+ const pdfFile=await pdf;
+ const result=await PDFDocument.load(await readFile(await pdfFile.path()));
+ if(process.env.COVER_TEST_OUTPUT)await pdfFile.saveAs(process.env.COVER_TEST_OUTPUT+'/combined.pdf');
  // Cover, two contents pages, two subject dividers and two lesson pages.
  assert.equal(result.getPageCount(),7);
  assert.deepEqual(lessonUrls(urls),Array(2).fill('/api/lessons/export-batch'));

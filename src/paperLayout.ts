@@ -5,6 +5,7 @@ export type LessonDocument = {
   className: string;
   subject: string;
   term: string;
+  sessionId?: string;
   weeks: PrintableWeek[];
   schemeSnapshot?: {week: number; topic: string; content: string}[];
 };
