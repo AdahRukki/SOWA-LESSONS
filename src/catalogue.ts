@@ -3,6 +3,7 @@ import { adoptWorkspace, validateWorkspace, type StoredData } from './offlineSto
 import { readServer } from './serverStorage';
 import { invalidData, studioRequest, StudioError } from './studioApi';
 import type { ClassExportProject, SubjectExportGroup } from './classExportSelection';
+import {exportSchemeHeader,schemeRows,snapshotRows} from './exportScheme';
 import type { Revision } from './EditorFormatting';
 
 export type WeekReference = { deferredWeek?: string; started?: boolean };
@@ -193,7 +194,28 @@ export async function prepareWeeks<T extends ClassExportProject>(
   }
   return { ...project, weeks };
 }
-export async function prepareGroups(groups: SubjectExportGroup[], progress: (s: string) => void) {
+// Hydrate the current curriculum scheme separately; never modify the stored
+// lesson, revision history, or original imported PDF bytes during export.
+export async function prepareProjectScheme<T extends ClassExportProject>(
+  project:T, library?:AcademicLibrary, loadedScheme?:SchemeOfWork,
+  cache=new Map<string,Promise<SchemeOfWork>>(),
+):Promise<T>{
+  const header=library&&exportSchemeHeader(project,library);
+  let rows=snapshotRows(project.schemeSnapshot);
+  if(header&&library){
+    let request=cache.get(header.id);
+    if(!request){
+      request=loadedScheme?.id===header.id&&loadedScheme.weekCount===undefined
+        ? Promise.resolve(loadedScheme):readScheme(header,library);
+      cache.set(header.id,request);
+    }
+    const current=schemeRows(await request);
+    if(current.length)rows=current;
+  }
+  return {...project,schemeSnapshot:rows};
+}
+
+export async function prepareGroups(groups: SubjectExportGroup[], progress: (s: string) => void,library?:AcademicLibrary) {
   const selected = groups.flatMap(g => g.projects);
   const loaded = new Map<string, ClassExportProject>();
   // One request and one database scan for up to three subjects, rather than
@@ -216,11 +238,30 @@ export async function prepareGroups(groups: SubjectExportGroup[], progress: (s: 
       const item = full[j];
       if (!item.weeks.length || item.weeks.length !== (p.weekCount ?? p.weeks.length) ||
           p.term !== item.term || p.classId !== item.classId ||
-          p.subjectId !== item.subjectId || p.sessionId !== item.sessionId)
+          p.subjectId !== item.subjectId || p.sessionId !== item.sessionId || p.sourceSchemeId !== item.sourceSchemeId)
         throw Error('A selected lesson has changed. Refresh the list before downloading.');
       loaded.set(p.id, item);
     }
   }
+  if(library){
+    const cache=new Map<string,Promise<SchemeOfWork>>();
+    for(let i=0;i<selected.length;i+=3){
+      const batch=selected.slice(i,i+3);
+      progress('Loading schemes of work '+(i+1)+'–'+(i+batch.length)+' of '+selected.length+'…');
+      await Promise.all(batch.map(async p=>loaded.set(p.id,await prepareProjectScheme(loaded.get(p.id)!,library,undefined,cache))));
+    }
+  }
   progress('Lesson documents loaded. Preparing export…');
-  return groups.map(group => ({ ...group, projects: group.projects.map(p => loaded.get(p.id)!) }));
+  return groups.map(group => {
+    const seen=new Set<string>();
+    return {...group,projects:group.projects.map(p=>{
+      const item=loaded.get(p.id)!;
+      // If a subject has several saved documents linked to the same current
+      // scheme, print its scheme once before the first set of lesson notes.
+      const header=library&&exportSchemeHeader(item,library);
+      if(!header||!item.schemeSnapshot?.length)return item;
+      if(seen.has(header.id))return {...item,schemeSnapshot:undefined};
+      seen.add(header.id);return item;
+    })};
+  });
 }

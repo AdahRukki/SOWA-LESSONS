@@ -531,10 +531,15 @@ test('combined Word and PDF exports load only checked projects and recover from 
  assert.equal(writes.length,0);
 });
 
-test('multi-subject exports use a single batch and separate contents pages',async t=>{
+test('multi-subject exports use a single batch, separate contents pages and current schemes before lessons',async t=>{
  const {page,start,responder,urls}=await setup(t,'admin');
  const chemistry=library.subjects.find(s=>s.classId==='ss-1'&&s.name.toLowerCase()==='chemistry');
- responder.documents.workspace={...workspace,projects:[project,
+ const schemeNames=new Map([[biology.id,'Biology scheme topic'],[chemistry.id,'Chemistry scheme topic']]);
+ responder.documents.curriculum={...library,schemes:library.schemes.map(s=>{
+  if(s.sessionId!==sessionId||s.term!==term||!schemeNames.has(s.subjectId))return s;
+  return {...s,weeks:s.weeks.slice(0,2).map((w,i)=>({...w,notes:'',topics:[{...w.topics[0],title:schemeNames.get(s.subjectId)+' '+(i+1),subtopics:['Saved subtopic'],contentOutline:['Saved curriculum content'],order:1}]}))};
+ })};
+ responder.documents.workspace={...workspace,projects:[{...project,schemeSnapshot:[{week:1,topic:'Old scheme snapshot',content:'Old description'}]},
   {...project,id:'chem',subjectId:chemistry.id,subject:'Chemistry',name:'SS 1 Chemistry',weeks:[{id:'chem-w',title:'Atoms',content:'<p>Atomic particles</p>'}]}]};
  await start();
  await biologyCard(page);
@@ -554,15 +559,24 @@ test('multi-subject exports use a single batch and separate contents pages',asyn
  assert.equal(tocParagraphs.length,2);
  assert.ok(tocParagraphs[0].includes('Biology')&&tocParagraphs[1].includes('Chemistry'));
  assert.ok(tocParagraphs.every(p=>p.includes('w:pageBreakBefore')));
- assert.equal((xml.match(/PAGEREF SowaEntry/g)||[]).length,4);
+ assert.equal((xml.match(/PAGEREF SowaEntry/g)||[]).length,6);
+ assert.doesNotMatch(xml,/Old scheme snapshot/);
+ assert.ok(xml.indexOf('Biology scheme topic 2')<xml.indexOf('Cell walls'));
+ assert.ok(xml.indexOf('Chemistry scheme topic 2')>xml.indexOf('Cell walls'));
+ assert.ok(xml.indexOf('Chemistry scheme topic 2')<xml.indexOf('Atomic particles'));
+ assert.equal((xml.match(/<w:tblHeader/g)||[]).length,2);
+ const weekHeadings=xml.match(/<w:p>[^]*?<\/w:p>/g).filter(p=>p.includes('w:bookmarkStart')&&/Week 1: (Cells|Atoms)/.test(p));
+ assert.equal(weekHeadings.length,2);
+ assert.ok(weekHeadings.every(p=>p.includes('w:pageBreakBefore')));
  const pdf=page.waitForEvent('download',{timeout:30000});
  await button(page,'Download PDF').click();
  const {PDFDocument}=await import('pdf-lib');
  const pdfFile=await pdf;
  const result=await PDFDocument.load(await readFile(await pdfFile.path()));
  if(process.env.COVER_TEST_OUTPUT)await pdfFile.saveAs(process.env.COVER_TEST_OUTPUT+'/combined.pdf');
- // Cover, two contents pages, two subject dividers and two lesson pages.
- assert.equal(result.getPageCount(),7);
+ // Cover, two contents pages, two subject dividers, two schemes and two lesson pages.
+ assert.equal(result.getPageCount(),9);
+ assert.equal(urls.filter(u=>u.startsWith('/api/schemes/')).length,4);
  assert.deepEqual(lessonUrls(urls),Array(2).fill('/api/lessons/export-batch'));
 });
 

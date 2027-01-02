@@ -45,7 +45,7 @@ function weekSection(project:LessonDocument,w:PrintableWeek,index:number):Sectio
 function subjectSections(project:LessonDocument,settings:PageSettings,schemes:boolean){
   const sections:Section[]=[],context=lessonContext(project);
   if(schemes&&project.schemeSnapshot?.length){
-    sections.push({title:'Scheme of work',context,inContents:true,body:renderToStaticMarkup(<table><thead><tr><th>Week</th><th>Topic</th><th>Content</th></tr></thead><tbody>{project.schemeSnapshot.map((r,i)=><tr key={i}><td>{r.week}</td><td>{r.topic}</td><td>{r.content}</td></tr>)}</tbody></table>)});
+    sections.push({title:'Scheme of Work',context,inContents:true,body:renderToStaticMarkup(<table><colgroup><col style={{width:"12%"}}/><col style={{width:"32%"}}/><col style={{width:"56%"}}/></colgroup><thead><tr><th>Week</th><th>Topic</th><th>Content</th></tr></thead><tbody>{project.schemeSnapshot.map((r,i)=><tr key={i}><td>{r.week}</td><td>{r.topic}</td><td>{r.content.split("\n").map((line,j)=><span key={j}>{j>0&&<br/>}{line}</span>)}</td></tr>)}</tbody></table>)});
   }
   project.weeks.forEach((week,i)=>{
     const note=weekSection(project,week,i);
