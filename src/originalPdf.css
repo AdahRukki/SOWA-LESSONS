@@ -1,0 +1,8 @@
+.original-pdf-node,.original-pdf-block{margin:1rem 0;white-space:normal}
+.original-pdf-tools{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.5rem;background:#eef2f5;color:#244457;font:13px/1.4 system-ui,sans-serif}
+.original-pdf-tools strong{flex:1 1 160px;overflow-wrap:anywhere}
+.original-pdf-tools button,.original-pdf-node>button{font:inherit;color:#244457;border:1px solid #cbd9e1;background:#fff;padding:5px 9px;border-radius:4px;cursor:pointer}
+.original-pdf-tools button:disabled{opacity:.45;cursor:default}
+.original-pdf-page{margin:0 0 1rem;break-inside:avoid}
+.original-pdf-preview{width:100%;background:#fff;aspect-ratio:210/297;display:grid;place-items:center;box-shadow:0 1px 5px #24415a32;overflow:hidden}
+.original-pdf-preview canvas{display:block;width:100%;height:auto}

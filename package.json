@@ -25,7 +25,9 @@
     "pg": "^8.16.0",
     "dejavu-fonts-ttf": "^2.37.3",
     "dompurify": "^3.5.1",
-    "jspdf": "^4.2.1"
+    "jspdf": "^4.2.1",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^4.10.38"
   },
   "devDependencies": {
     "@types/react": "^19.1.10",

@@ -3,6 +3,7 @@ import type {Editor} from '@tiptap/react';
 import {Fragment,Slice,type Node as PMNode} from '@tiptap/pm/model';
 import {NodeSelection} from '@tiptap/pm/state';
 import {dropPoint} from '@tiptap/pm/transform';
+import {isPdfFile,insertOriginalPdf} from './pdfImport';
 
 const MAX_IMAGE_BYTES=1000000;
 const MAX_BATCH=5;
@@ -94,6 +95,15 @@ export function useImageDrop(editor:Editor|null,key:string,position:(x:number,y:
    return;
   }
   if(!files.length)return;
+  if(files.some(isPdfFile)){
+   if(files.length!==1){setNotice('Drop one PDF at a time, separately from images.');return}
+   const token=generation.current;
+   setNotice('Importing original PDF…');
+   void insertOriginalPdf(editor,files[0],pos,()=>token===generation.current).then(count=>{
+    if(token===generation.current)setNotice(count+' original PDF page(s) imported without compression.');
+   }).catch(e=>{if(token===generation.current)setNotice(e instanceof Error?e.message:String(e))});
+   return;
+  }
   if(files.length>MAX_BATCH||files.some(file=>!allowed.has(file.type)||file.size===0||file.size>=MAX_IMAGE_BYTES)){
    setNotice('Drop up to five PNG, JPEG, GIF, WebP, BMP or AVIF images, each smaller than 1 MB.');return;
   }

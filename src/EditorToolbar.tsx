@@ -3,6 +3,7 @@ import {readHistory} from './catalogue';
 import {useEffect,useState,useRef} from 'react';
 import type {Editor} from '@tiptap/core';
 import {AlignLeft,AlignCenter,AlignRight,AlignJustify,Undo2,Redo2,ImagePlus,Table2,Link2} from 'lucide-react';
+import {insertOriginalPdf} from './pdfImport';
 import {blockStyle,fonts,insertPageBreak,setBlock,textMatches,type Revision} from './EditorFormatting';
 
 type Props={projectId?:string;editor:Editor|null;weekId?:string;revisions:Revision[];onCheckpoint?:(html:string)=>void;onImage:()=>void};
@@ -19,6 +20,8 @@ export default function EditorToolbar({projectId,editor,weekId,revisions,onCheck
  const [query,setQuery]=useState(''),[replacement,setReplacement]=useState('');
  const [link,setLink]=useState('');
  const panelInput=useRef<HTMLInputElement>(null);
+ const pdfInput=useRef<HTMLInputElement>(null);
+ const current=useRef({editor,weekId});current.current={editor,weekId};
  const [equation,setEquation]=useState('');
  const [message,setMessage]=useState(''),[spell,setSpell]=useState(true);
  const painter=useRef<{marks:{name:string;attrs:Record<string,unknown>}[];block:Record<string,unknown>}|null>(null);
@@ -91,7 +94,12 @@ export default function EditorToolbar({projectId,editor,weekId,revisions,onCheck
  {button('Copy style','Copy formatting',copyFormat)}{button('Apply style','Apply copied formatting',pasteFormat,false,!painter.current)}
  </>}
  {group==='Insert'&&<>
- {button(<ImagePlus size={16}/>,'Insert image',onImage)}{button('Crop','Crop selected image',crop,false,!(e.isActive('image')||e.isActive('figure')))}
+ {button(<ImagePlus size={16}/>,'Insert image',onImage)}{button('Import PDF','Import original PDF',()=>pdfInput.current?.click(),false,!e.isEditable)}
+  <input ref={pdfInput} type="file" hidden accept=".pdf,application/pdf" onChange={event=>{
+   const file=event.target.files?.[0];event.target.value='';if(!file)return;
+   const selected=weekId;setMessage('Importing original PDF…');
+   void insertOriginalPdf(e,file,e.state.selection.from,()=>current.current.editor===e&&current.current.weekId===selected).then(n=>{if(current.current.editor===e&&current.current.weekId===selected)setMessage(n+' original PDF page(s) imported.')}).catch(err=>{if(current.current.editor===e&&current.current.weekId===selected)setMessage(String(err.message||err))});
+  }}/>{button('Crop','Crop selected image',crop,false,!(e.isActive('image')||e.isActive('figure')))}
  {button(<><Table2 size={16}/> Table</>,'Table tools',()=>open('table'),panel==='table')}{button('—','Insert horizontal line',()=>e.chain().focus().setHorizontalRule().run())}{button('Page break','Insert page break',()=>insertPageBreak(e))}
  {button('Σ Equation','Equation input',()=>open('equation'),panel==='equation')}{button('Ω Symbols','Insert symbols',()=>open('symbols'),panel==='symbols')}{button(<><Link2 size={16}/> Link</>,'Insert or edit link',()=>{setLink(e.getAttributes('lessonLink').href||'');open('link')})}</>}
  {group==='Review'&&<>{button('Find','Find and replace',()=>open('find'),panel==='find')}{onCheckpoint&&button('History','Saved revision history',()=>open('history'),panel==='history')}

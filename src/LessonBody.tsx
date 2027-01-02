@@ -14,6 +14,7 @@ import { WeekPdfButton } from './WeekPdfButton';
 import { DEFAULT_SETTINGS } from './DocumentSettings';
 import ImageLayoutControls from './ImageLayoutControls';
 import { Figure } from './Figure';
+import { OriginalPdf } from './OriginalPdf';
 
 type Week = { id: string; title: string; content: string };
 type Project = { id: string; name: string; className: string; subject: string; term: string; weeks: Week[] };
@@ -49,6 +50,7 @@ export default function LessonBody({
       StarterKit.configure({ heading: { levels: [1, 2, 3, 4] } }),
       LayoutImage.configure({ allowBase64: true }),
       Figure,
+      OriginalPdf,
       Table.configure({ resizable: true }),
       TableRow,
       TableHeader,

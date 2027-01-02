@@ -585,7 +585,7 @@ test('a failed first week leaves the other week titles available without reloadi
 });
 
 test('empty lesson accepts typing from a blank page click',async t=>{
- const {page,start,responder}=await setup(t,'editor');
+ const {page,start,responder,writes}=await setup(t,'editor');
  responder.documents.workspace={...workspace,projects:[{...project,weeks:[{...project.weeks[0],content:'<p></p>'}]}]};
  await page.setViewportSize({width:1280,height:1200});
  await start();await staffOpen(page);await editor(page).waitFor();
@@ -820,4 +820,98 @@ test('searching SS3 CRS clears the previous lesson, including its week selector'
  await editor(page).waitFor();
  assert.equal(await editor(page).innerText(),'Faith and works');
  assert.equal(writes.length,0);
+});
+
+test('original PDF drop preserves bytes, page boxes, ordering and undo',async t=>{
+ const {PDFDocument,degrees,StandardFonts}=await import('pdf-lib');
+ const source=await PDFDocument.create();
+ const font=await source.embedFont(StandardFonts.Helvetica);
+ const first=source.addPage([360,540]);first.drawText('Original vector text',{x:25,y:500,font,size:18});
+ const second=source.addPage([600,400]);second.setRotation(degrees(90));second.drawText('Second original page',{x:30,y:350,font,size:20});
+ const bytes=Buffer.from(await source.save());
+ const {page,start,responder,writes}=await setup(t,'editor');
+ responder.documents.workspace={...workspace,projects:[{...project,weeks:[{...project.weeks[0],content:'<p></p>'}]}]};
+ await start();await staffOpen(page);await editor(page).waitFor();
+ const bounds=await editor(page).boundingBox();assert.ok(bounds);
+ const transfer=await page.evaluateHandle(base64=>{
+  const d=new DataTransfer(),bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+  d.items.add(new File([bytes],'original.pdf',{type:'application/pdf'}));return d;
+ },bytes.toString('base64'));
+ await page.locator('.paper-viewport').dispatchEvent('drop',{dataTransfer:transfer,clientX:bounds.x+5,clientY:bounds.y+5});
+ await waitForText(page,'2 original PDF page(s) imported');
+ await editor(page).locator('.original-pdf-preview canvas').first().waitFor({timeout:20000});
+ const download=page.waitForEvent('download');
+ await button(page,'Download PDF').click();
+ const path=await (await download).path();assert.deepEqual(await readFile(path),bytes);
+ await button(page,'Save lesson').click();
+ await waitForText(page,'Lesson saved.');
+ assert.ok(JSON.stringify(writes).includes(bytes.toString('base64')));
+ await button(page,'Move down').first().click();
+ const reordered=page.waitForEvent('download');
+ await button(page,'Download PDF').click();
+ const output=await PDFDocument.load(await readFile(await (await reordered).path()));
+ assert.equal(output.getPageCount(),2);
+ assert.deepEqual(output.getPage(0).getSize(),{width:600,height:400});
+ assert.equal(output.getPage(0).getRotation().angle,90);
+ assert.deepEqual(output.getPage(1).getSize(),{width:360,height:540});
+ // Removing the block leaves the lesson editable and undo restores it.
+ await button(page,'Remove PDF').click();
+ assert.equal(await editor(page).locator('.original-pdf-node').count(),0);
+ await page.keyboard.press('Control+z');
+ await editor(page).locator('.original-pdf-node').waitFor();
+ await transfer.dispose();
+});
+
+test('PDF import alongside text exports native mixed-size pages without school overlays',async t=>{
+ const {PDFDocument,StandardFonts}=await import('pdf-lib');
+ const source=await PDFDocument.create();
+ const original=source.addPage([333,444]);
+ const font=await source.embedFont(StandardFonts.Helvetica);
+ original.drawText('Untouched imported page',{x:20,y:380,font,size:15});
+ const bytes=Buffer.from(await source.save());
+ const {page,start,responder}=await setup(t,'editor');
+ responder.documents.workspace={...workspace,projects:[{...project,weeks:[{...project.weeks[0],content:'<p>Editable before</p><div data-sowa-pdf="true" data-pdf-name="original.pdf" data-pdf-pages="[0]" data-pdf-source="'+bytes.toString('base64')+'">Imported PDF</div><p>Editable after</p>'}]}]};
+ await start();await staffOpen(page);await editor(page).waitFor();
+ await editor(page).locator('.original-pdf-node').waitFor();
+ const download=page.waitForEvent('download',{timeout:30000});
+ await button(page,'Download PDF').click();
+ const result=await PDFDocument.load(await readFile(await (await download).path()));
+ assert.equal(result.getPageCount(),3);
+ assert.deepEqual(result.getPage(1).getSize(),{width:333,height:444});
+ // The original page drawing stream must retain its own bytes.
+ const {PDFName,PDFArray,PDFRawStream}=await import('pdf-lib');
+ const streams=(pdf,index)=>{
+  const contents=pdf.getPage(index).node.lookup(PDFName.of('Contents'));
+  const objects=contents instanceof PDFArray?contents.asArray().map(r=>pdf.context.lookup(r)):[contents];
+  return objects.map(s=>{assert.ok(s instanceof PDFRawStream);return Buffer.from(s.getContents())});
+ };
+ const originalLoaded=await PDFDocument.load(bytes);
+ assert.deepEqual(streams(result,1),streams(originalLoaded,0));
+});
+
+test('admin PDF file picker and Word export support original PDF notes',async t=>{
+ const {PDFDocument}=await import('pdf-lib');
+ const source=await PDFDocument.create();
+ const p=source.addPage([300,400]);p.drawRectangle({x:20,y:20,width:200,height:200});
+ const bytes=Buffer.from(await source.save());
+ const {page,start,responder}=await setup(t,'admin');
+ responder.documents.workspace={...workspace,projects:[{...project,weeks:[{...project.weeks[0],content:'<p></p>'}]}]};
+ await start();await button(await biologyCard(page),'Open lesson editor').click();await editor(page).waitFor();
+ await page.getByLabel('Tool group').selectOption('Insert');
+ const picker=page.locator('input[accept=".pdf,application/pdf"]');
+ await picker.setInputFiles({name:'invalid.pdf',mimeType:'application/pdf',buffer:Buffer.from('not a PDF')});
+ await waitForText(page,'This file is not a PDF.');
+ assert.equal(await editor(page).locator('.original-pdf-node').count(),0);
+ await picker.setInputFiles({name:'original.pdf',mimeType:'application/pdf',buffer:bytes});
+ await editor(page).locator('.original-pdf-node').waitFor();
+ const original=page.waitForEvent('download');await button(page,'Download PDF').click();
+ assert.deepEqual(await readFile(await (await original).path()),bytes);
+ await page.locator('.desk-menu summary').click();
+ await button(page,'Page setup and downloads').click();
+ await page.locator('.desk-menu summary').click();
+ const word=page.waitForEvent('download',{timeout:30000});
+ await button(page,'Download Word (.docx)').click();
+ const file=await (await word).path();
+ assert.ok((await readFile(file)).length>1000);
+ await waitForText(page,'high-resolution PNG images');
 });

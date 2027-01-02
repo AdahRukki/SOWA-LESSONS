@@ -6,9 +6,23 @@ import {GuidePrint,type PageSettings,type PrintableWeek} from './DocumentSetting
 import {countColumns,lessonContext,lessonHeading,paperGeometry,paperVariables,type LessonDocument} from './paperLayout';
 import {drawColumns} from './pdfPage';
 import './lessonPaper.css';
+import {PDF_SELECTOR,pdfAttrs,pdfBytes,selectedPdfBytes,downloadPdfBytes,type ImportedPdf} from './pdfImport';
 
 type Section={title:string;context:string;body:string;inContents?:boolean};
 type Progress=(text:string)=>void;
+type Segment={html:string}|{pdf:ImportedPdf};
+function segments(html:string):Segment[]{
+  const doc=new DOMParser().parseFromString(html,'text/html'),out:Segment[]=[];
+  let text='';
+  const flush=()=>{if(text){const probe=new DOMParser().parseFromString(text,'text/html');if(probe.body.textContent?.trim()||probe.body.querySelector('img,table,hr,pre'))out.push({html:text});text=''}};
+  for(const node of Array.from(doc.body.childNodes)){
+    if(node instanceof Element&&node.matches(PDF_SELECTOR)){flush();out.push({pdf:pdfAttrs(node)})}
+    else if(node instanceof Element&&node.querySelector(PDF_SELECTOR))throw Error('An imported PDF must be a separate lesson block.');
+    else if(node instanceof Element)text+=node.outerHTML;
+    else{const holder=doc.createElement('span');holder.textContent=node.textContent||'';text+=holder.innerHTML;}
+  }
+  flush();return out;
+}
 const tags=['a','b','blockquote','br','code','col','colgroup','del','div','em','figcaption','figure','h1','h2','h3','h4','h5','hr','i','img','li','mark','ol','p','pre','s','section','small','span','strong','sub','sup','table','tbody','td','th','thead','tr','u','ul'];
 const attributes=['href','src','alt','style','colspan','rowspan','start','data-page-break','data-width','data-alignment'];
 const allowedStyles=/^(font-(family|size|weight|style)|text-(align|decoration)|line-height|color|background-color|border(-((top|right|bottom|left)(-(style|color|width))?|style|color|width))?|vertical-align|margin-(left|right)|width|height|display|break-(before|after)|page-break-(before|after))$/;
@@ -44,6 +58,15 @@ function contentsBody(entries:{section:Section;page:number}[]){
 
 async function writePdf(name:string,sections:Section[],settings:PageSettings,contents:boolean,progress?:Progress){
   if(!sections.length)throw Error('Select at least one lesson.');
+  // An unmodified single PDF-only week can be returned byte-for-byte.
+  if(!contents&&sections.length===1){
+    const parts=segments(sections[0].body);
+    if(parts.length===1&&'pdf' in parts[0]){
+      const original=parts[0].pdf;
+      await downloadPdfBytes(await selectedPdfBytes(original),name+'.pdf');
+      return original.pages.length;
+    }
+  }
   const g=paperGeometry(settings);
   const pdf=new jsPDF({unit:'px',format:[g.width,g.height],orientation:settings.orientation,hotfixes:['px_scaling'],compress:true,putOnlyUsedFonts:true});
   pdf.setProperties({title:name,author:'Seat of Wisdom Academy',creator:'SOWA Lessons'});
@@ -55,6 +78,7 @@ async function writePdf(name:string,sections:Section[],settings:PageSettings,con
   host.append(flow);document.body.append(host);
   let pageCount=0;
   const contexts:string[]=[];
+  const imported=new Map<number,{data:ImportedPdf;index:number}>();
   async function layout(section:Section){
     const title=document.createElement('h1');title.className='sheet-title';title.textContent=section.title;
     const body=document.createElement('div');body.className='sheet-content';
@@ -62,7 +86,7 @@ async function writePdf(name:string,sections:Section[],settings:PageSettings,con
     for(const img of Array.from(body.querySelectorAll('img'))){
       if(!img.src.startsWith('data:')&&new URL(img.src,location.href).origin!==location.origin)img.crossOrigin='anonymous';
     }
-    flow.replaceChildren(title,body);
+    flow.replaceChildren(...(section.title?[title,body]:[body]));
     await Promise.all(Array.from(body.querySelectorAll('img'),async img=>{
       try{await img.decode()}catch{throw Error('Could not include '+(img.alt||'an illustration')+' in '+section.title+'. Check the image and retry.')}
     }));
@@ -75,10 +99,27 @@ async function writePdf(name:string,sections:Section[],settings:PageSettings,con
     return first;
   }
   async function append(section:Section){
-    const count=await layout(section);
-    const start=reserve(count,section.context);
-    await drawColumns(pdf,flow,g,start,count);
-    return start;
+    const parts=segments(section.body);
+    if(!parts.some(part=>'pdf' in part)){
+      const count=await layout(section);
+      const start=reserve(count,section.context);
+      await drawColumns(pdf,flow,g,start,count);
+      return start;
+    }
+    const first=pageCount+1;
+    let firstText=true;
+    for(const part of parts){
+      if('pdf' in part){
+        const start=reserve(part.pdf.pages.length,section.context);
+        part.pdf.pages.forEach((index,i)=>imported.set(start+i,{data:part.pdf,index}));
+      }else{
+        const count=await layout({...section,title:firstText?section.title:'',body:part.html});
+        firstText=false;
+        const start=reserve(count,section.context);
+        await drawColumns(pdf,flow,g,start,count);
+      }
+    }
+    return first;
   }
   try{
     let tocStart=0,tocLength=0;
@@ -104,6 +145,7 @@ async function writePdf(name:string,sections:Section[],settings:PageSettings,con
       await drawColumns(pdf,flow,g,tocStart,n);
     }
     for(let p=1;p<=pageCount;p++){
+      if(imported.has(p))continue;
       pdf.setPage(p);pdf.setFont('helvetica','bold');pdf.setFontSize(8);pdf.setTextColor(37,70,90);
       pdf.text('SEAT OF WISDOM ACADEMY',g.margin,g.margin*.55);
       pdf.setFont('helvetica','normal');
@@ -113,7 +155,35 @@ async function writePdf(name:string,sections:Section[],settings:PageSettings,con
       pdf.text(String(p),g.width/2,g.height-g.margin*.45,{align:'center'});
     }
     const safeName=(name.trim()||'Lesson notes').replace(/[<>:"/\\|?*\u0000-\u001F]/g,'-').slice(0,160);
-    pdf.save(safeName+'.pdf');
+    if(imported.size){
+      // Copy PDF page objects, not screenshots. This retains page boxes, rotation,
+      // original drawing operators, embedded fonts and image streams.
+      const {PDFDocument}=await import('pdf-lib');
+      const generated=await PDFDocument.load(pdf.output('arraybuffer'));
+      const output=await PDFDocument.create();
+      const originals=new Map<string,Array<{position:number;index:number}>>();
+      for(const [position,entry] of imported){
+        const refs=originals.get(entry.data.source)??[];
+        refs.push({position,index:entry.index});originals.set(entry.data.source,refs);
+      }
+      const copiedOriginals=new Map<number,Awaited<ReturnType<typeof output.copyPages>>[number]>();
+      for(const [encoded,refs] of originals){
+        const source=await PDFDocument.load(pdfBytes(encoded));
+        if(refs.some(ref=>ref.index>=source.getPageCount()))throw Error('An original PDF page is missing. Nothing was downloaded.');
+        const copied=await output.copyPages(source,refs.map(ref=>ref.index));
+        refs.forEach((ref,i)=>copiedOriginals.set(ref.position,copied[i]));
+      }
+      // Copy normal pages together to preserve shared resources.
+      const ordinary=Array.from({length:pageCount},(_,i)=>i).filter(i=>!imported.has(i+1));
+      const ordinaryPages=await output.copyPages(generated,ordinary);
+      let normalIndex=0;
+      for(let p=1;p<=pageCount;p++){
+        const entry=imported.get(p);
+        if(!entry){output.addPage(ordinaryPages[normalIndex++]);continue}
+        output.addPage(copiedOriginals.get(p)!);
+      }
+      downloadPdfBytes(new Uint8Array(await output.save()),safeName+'.pdf');
+    }else pdf.save(safeName+'.pdf');
     return pageCount;
   }finally{host.remove()}
 }

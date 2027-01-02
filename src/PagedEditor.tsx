@@ -51,7 +51,14 @@ export default function PagedEditor({editor,settings,title,context,documentKey,e
   const [revision,setRevision]=useState(0),[width,setWidth]=useState(0),[zoom,setZoom]=useState('fit');
   const [words,setWords]=useState(0),[highlights,setHighlights]=useState<Highlight[]>([]);
   const mobile=useMobileEditor();
-  const [continuous,setContinuous]=useState(()=>window.matchMedia('(max-width: 700px)').matches);
+  const [continuousPreference,setContinuous]=useState(()=>window.matchMedia('(max-width: 700px)').matches);
+  const [containsPdf,setContainsPdf]=useState(false);
+  useLayoutEffect(()=>{
+    if(!editor)return;
+    const check=()=>{let found=false;editor.state.doc.descendants(node=>{if(node.type.name==='originalPdf')found=true});setContainsPdf(found)};
+    check();editor.on('transaction',check);return()=>{editor.off('transaction',check)};
+  },[editor,documentKey]);
+  const continuous=continuousPreference||containsPdf;
   const [showTopics,setShowTopics]=useState(false);
   const dock=useRef<HTMLElement>(null),weekRequest=useRef(false);
   const [switchingWeek,setSwitchingWeek]=useState(false),[topics,setTopics]=useState<PageTopic[]>([]);
@@ -374,9 +381,9 @@ export default function PagedEditor({editor,settings,title,context,documentKey,e
     {imageDrop.notice&&<div className="image-drop-notice" role="status">{imageDrop.notice}<button type="button" aria-label="Dismiss image message" onClick={imageDrop.dismiss}>×</button></div>}
     <div className="sheet-status" aria-label="Document view">
       <button type="button" title="Previous page" aria-label="Previous page" disabled={continuous||viewed===0} onClick={()=>go(viewed-1)}><ChevronLeft size={16}/></button>
-      <output aria-label="Page count">{continuous?'Continuous view':'Page '+(viewed+1)+' of '+total}</output>
+      <output aria-label="Page count">{containsPdf?'Original PDF preview':continuous?'Continuous view':'Page '+(viewed+1)+' of '+total}</output>
       <button type="button" title="Next page" aria-label="Next page" disabled={continuous||viewed>=total-1} onClick={()=>go(viewed+1)}><ChevronRight size={16}/></button>
-      <button type="button" aria-pressed={continuous} title="Switch between A4 pages and continuous editing" onClick={toggleContinuous}>{continuous?'A4 pages':mobile.narrow?'Edit full width':'Continuous view'}</button>
+      <button type="button" aria-pressed={continuous} title={containsPdf?"Original PDF pages use continuous preview":"Switch between A4 pages and continuous editing"} disabled={containsPdf} onClick={toggleContinuous}>{continuous?'A4 pages':mobile.narrow?'Edit full width':'Continuous view'}</button>
       {editor?.isEditable&&<button type="button" onClick={()=>editor.commands.focus('end',{scrollIntoView:true})} title="Place the cursor at the end of the lesson">Start typing</button>}
       <span className="sheet-words">{words.toLocaleString()} words</span><span className="paper-format">{settings.paper}</span>
       <select aria-label="Page zoom" value={zoom} disabled={continuous} onChange={e=>setZoom(e.target.value)}><option value="fit">Fit width</option>{[50,75,85,100,125,150,200].map(n=><option key={n} value={n}>{n}%</option>)}</select>

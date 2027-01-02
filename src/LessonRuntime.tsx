@@ -3,6 +3,7 @@ import { useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { LayoutImage } from './LayoutImage';
 import { Figure } from './Figure';
+import { OriginalPdf } from './OriginalPdf';
 import Table from '@tiptap/extension-table';
 import TableRow from '@tiptap/extension-table-row';
 import TableHeader from '@tiptap/extension-table-header';
@@ -24,6 +25,7 @@ export default function LessonRuntime({
       StarterKit.configure({ heading: { levels: [1, 2, 3, 4] } }),
       LayoutImage.configure({ allowBase64: true }),
       Figure,
+      OriginalPdf,
       Table.configure({ resizable: true }),
       TableRow,
       TableHeader,
